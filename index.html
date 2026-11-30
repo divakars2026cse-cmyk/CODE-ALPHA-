@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14122b">
+  <title>Wavely Music Player</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span></div>
+
+  <main class="app">
+    <!-- LEFT: player -->
+    <section class="card player" aria-label="Now playing">
+      <div class="vinyl" id="vinyl" aria-hidden="true"></div>
+
+      <div class="info">
+        <h1 id="title">Song title</h1>
+        <p id="artist">Artist</p>
+      </div>
+
+      <div class="progress">
+        <input type="range" id="progress" min="0" max="100" value="0" step="0.1" aria-label="Seek">
+        <div class="times"><span id="current">0:00</span><span id="duration">0:00</span></div>
+      </div>
+
+      <div class="controls">
+        <button class="ctrl" id="prev" aria-label="Previous song">&#9198;</button>
+        <button class="ctrl main" id="play" aria-label="Play">&#9654;</button>
+        <button class="ctrl" id="next" aria-label="Next song">&#9197;</button>
+      </div>
+
+      <label class="row volume">
+        <span aria-hidden="true">&#128265;</span>
+        <input type="range" id="volume" min="0" max="1" step="0.01" value="0.7" aria-label="Volume">
+      </label>
+
+      <div class="row tools">
+        <button class="pill" id="loop" aria-pressed="false">Loop off</button>
+        <button class="pill" id="autoplay" aria-pressed="true">Autoplay on</button>
+        <button class="pill" id="mic">&#127908; Voice</button>
+        <select id="sleep" aria-label="Sleep timer">
+          <option value="0">Sleep timer: off</option>
+          <option value="0.5">30 seconds (test)</option>
+          <option value="15">15 minutes</option>
+          <option value="30">30 minutes</option>
+          <option value="60">60 minutes</option>
+        </select>
+        <span id="sleepLabel"></span>
+      </div>
+    </section>
+
+    <!-- RIGHT: Home / Playlists / Lyrics -->
+    <section class="card side" aria-label="Library">
+      <div class="tabs">
+        <button class="tab on" data-view="home">Home</button>
+        <button class="tab" data-view="playlists">Playlists</button>
+        <button class="tab" data-view="lyrics">Lyrics</button>
+      </div>
+
+      <div class="view" id="viewHome">
+        <div class="suggest" id="suggest"></div>
+        <div class="chips" id="chips"></div>
+        <ul class="scroll" id="homeList"></ul>
+      </div>
+
+      <div class="view" id="viewPlaylists" hidden>
+        <div class="scroll" id="plBody"></div>
+      </div>
+
+      <div class="view" id="viewLyrics" hidden>
+        <div class="lyr-head">
+          <b id="lyrTitle"></b>
+          <button class="pill" id="editLyrics">Edit lyrics</button>
+        </div>
+        <div class="scroll" id="lyrics"></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="dlg"></dialog>
+  <div id="toast" role="status"></div>
+  <script src="script.js"></script>
+</body>
+</html>
