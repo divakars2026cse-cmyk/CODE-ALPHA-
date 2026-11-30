@@ -1,6 +1,4 @@
 
-
-```javascript
 const DEMO_LRC = `
 [00:00.00]♪ Intro ♪
 [00:08.00]Press play and let the music start
