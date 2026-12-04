@@ -29,17 +29,20 @@ const el = {
   play: $("play"), playIcon: $("playIcon"), prev: $("prev"), next: $("next"),
   shuffleBtn: $("shuffleBtn"), loop: $("loop"), loopIcon: $("loopIcon"),
   progress: $("progress"), volume: $("volume"), muteBtn: $("muteBtn"), volumeIcon: $("volumeIcon"),
-  speedBtn: $("speedBtn"),
-  current: $("current"), duration: $("duration"),
-  autoplay: $("autoplay"), mic: $("mic"),
-  sleep: $("sleep"), sleepLabel: $("sleepLabel"),
+  speedBtn: $("speedBtn"), current: $("current"), duration: $("duration"),
+  autoplay: $("autoplay"), mic: $("mic"), sleep: $("sleep"), sleepLabel: $("sleepLabel"),
   suggest: $("suggest"), chips: $("chips"), searchInput: $("searchInput"),
   homeList: $("homeList"), queueList: $("queueList"), queueCount: $("queueCount"),
   plBody: $("plBody"), lyrics: $("lyrics"), lyrTitle: $("lyrTitle"), editLyrics: $("editLyrics"),
   localFileInput: $("localFileInput"), addLocalBtn: $("addLocalBtn"), shortcutsBtn: $("shortcutsBtn"),
+  artistTrackList: $("artistTrackList"), followBtn: $("followBtn"), artistPlayAll: $("artistPlayAll"),
+  profileBtn: $("profileBtn"), editProfileBtn: $("editProfileBtn"),
+  profileName: $("profileName"), profileBio: $("profileBio"), profileAvatar: $("profileAvatar"), navAvatar: $("navAvatar"),
+  statLiked: $("statLiked"), statPlaylists: $("statPlaylists"),
   toast: $("toast")
 };
 
+const pages = { player: $("pagePlayer"), artist: $("pageArtist"), profile: $("pageProfile") };
 const views = { home: $("viewHome"), queue: $("viewQueue"), playlists: $("viewPlaylists"), lyrics: $("viewLyrics") };
 const tabs = document.querySelectorAll(".tab-btn");
 const dlg = $("dlg");
@@ -65,6 +68,7 @@ function toast(msg) {
 let playlists = load("wavely-playlists", [{ id: 1, name: "Internship Focus", songIds: [1, 4] }]);
 let likedIds = load("wavely-liked", [1]);
 let userLyrics = load("wavely-lyrics", {});
+let userProfile = load("wavely-profile", { name: "Maya Lin", bio: "Software engineering intern building focus playlists, synced LRC lyrics, and late-night ambient sessions." });
 let loop = load("wavely-loop", "off");
 let shuffle = false;
 let speedIdx = 1;
@@ -77,12 +81,27 @@ let autoplay = true;
 let lines = [], synced = false, activeLine = -1;
 const durations = {};
 
+// ================= APP PAGE NAVIGATION =================
+function showPage(pageName) {
+  Object.entries(pages).forEach(([name, node]) => { node.hidden = name !== pageName; });
+  document.querySelectorAll("[data-page]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.page === pageName);
+  });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+document.querySelectorAll("[data-page]").forEach(btn => {
+  btn.onclick = () => showPage(btn.dataset.page);
+});
+el.artist.onclick = () => showPage("artist");
+el.profileBtn.onclick = () => showPage("profile");
+document.querySelectorAll(".open-player-btn").forEach(b => { b.onclick = () => showPage("player"); });
+
+// ================= LIKES & PROFILE =================
 function updateLikeButton() {
   const liked = likedIds.includes(current);
   el.likeCurrentBtn.setAttribute("aria-pressed", liked);
   el.likeCurrentBtn.classList.toggle("liked", liked);
-  const icon = el.likeCurrentBtn.querySelector(".material-symbols-outlined");
-  icon.style.fontVariationSettings = liked ? "'FILL' 1" : "'FILL' 0";
+  el.likeCurrentBtn.querySelector(".material-symbols-outlined").style.fontVariationSettings = liked ? "'FILL' 1" : "'FILL' 0";
 }
 
 function toggleLike(id) {
@@ -98,6 +117,41 @@ function toggleLike(id) {
   render();
 }
 
+function renderProfile() {
+  el.profileName.textContent = userProfile.name;
+  el.profileBio.textContent = userProfile.bio;
+  const initials = userProfile.name.split(" ").map(p => p[0]).join("").slice(0, 2).toUpperCase();
+  el.profileAvatar.textContent = initials;
+  el.navAvatar.textContent = initials;
+  el.statLiked.textContent = likedIds.length;
+  el.statPlaylists.textContent = playlists.length;
+}
+
+el.editProfileBtn.onclick = () => {
+  dlg.innerHTML = `
+    <div class="dlg-box">
+      <h3>Edit profile</h3>
+      <input id="profName" value="${esc(userProfile.name)}" placeholder="Display name">
+      <textarea id="profBio" rows="3" placeholder="Short bio">${esc(userProfile.bio)}</textarea>
+      <div class="section-head">
+        <button type="button" id="profClose" class="pill">Cancel</button>
+        <button type="button" id="profSave" class="btn-primary-sm">Save changes</button>
+      </div>
+    </div>
+  `;
+  $("profClose").onclick = () => dlg.close();
+  $("profSave").onclick = () => {
+    userProfile.name = $("profName").value.trim() || userProfile.name;
+    userProfile.bio = $("profBio").value.trim() || userProfile.bio;
+    save("wavely-profile", userProfile);
+    renderProfile();
+    dlg.close();
+    toast("Profile updated");
+  };
+  dlg.showModal();
+};
+
+// ================= PLAYBACK =================
 function loadSong(id) {
   current = id;
   const s = byId(id);
@@ -130,8 +184,7 @@ function step(dir) {
     return;
   }
   const p = queue.indexOf(current);
-  const n = p === -1 ? 0 : (p + dir + queue.length) % queue.length;
-  loadSong(queue[n]);
+  loadSong(queue[(p === -1 ? 0 : p + dir + queue.length) % queue.length]);
   play();
 }
 const next = () => step(1);
@@ -148,7 +201,6 @@ function applyLoop() {
   el.loop.classList.toggle("active", active);
   save("wavely-loop", loop);
 }
-
 function cycleLoop() {
   loop = { off: "one", one: "all", all: "off" }[loop];
   applyLoop();
@@ -168,7 +220,6 @@ function songRow(id, ids, pl, isQueue) {
   const liked = likedIds.includes(id);
   const li = document.createElement("li");
   li.className = "track-row" + (active ? " active" : "");
-
   li.innerHTML = `
     <div class="track-left">
       <button type="button" class="play-circle" aria-label="Play ${esc(s.title)}">
@@ -191,7 +242,6 @@ function songRow(id, ids, pl, isQueue) {
       </button>
     </div>
   `;
-
   li.querySelector(".play-circle").onclick = () => playFrom(id, ids);
   li.querySelector(".track-title").onclick = () => playFrom(id, ids);
   li.querySelector(".icon-circle-sm").onclick = () => toggleLike(id);
@@ -205,11 +255,8 @@ function songRow(id, ids, pl, isQueue) {
   }
   li.querySelector(".action-btn").onclick = () => {
     if (pl) removeFromPlaylist(pl, id);
-    else if (isQueue) {
-      queue = queue.filter(x => x !== id);
-      renderQueue();
-      toast("Removed from queue");
-    } else openAddDialog(id);
+    else if (isQueue) { queue = queue.filter(x => x !== id); renderQueue(); toast("Removed from queue"); }
+    else openAddDialog(id);
   };
   return li;
 }
@@ -233,23 +280,30 @@ function renderHome() {
     b.onclick = () => { mood = m; renderHome(); };
     el.chips.appendChild(b);
   });
-
   el.homeList.innerHTML = "";
   const ids = homeIds();
-  if (!ids.length) {
-    el.homeList.innerHTML = `<li class="empty-state">No tracks match your filter.</li>`;
-    return;
-  }
+  if (!ids.length) { el.homeList.innerHTML = `<li class="empty-state">No tracks match your filter.</li>`; return; }
   ids.forEach(id => el.homeList.appendChild(songRow(id, ids, null, false)));
 }
+
+function renderArtist() {
+  el.artistTrackList.innerHTML = "";
+  const ids = songs.map(s => s.id);
+  ids.forEach(id => el.artistTrackList.appendChild(songRow(id, ids, null, false)));
+}
+el.artistPlayAll.onclick = () => { playFrom(songs[0].id, songs.map(s => s.id)); showPage("player"); };
+el.followBtn.onclick = () => {
+  const on = el.followBtn.getAttribute("aria-pressed") === "true";
+  el.followBtn.setAttribute("aria-pressed", !on);
+  el.followBtn.classList.toggle("active", !on);
+  el.followBtn.textContent = on ? "Follow" : "Following";
+  toast(on ? "Unfollowed T. Schürger" : "Following T. Schürger");
+};
 
 function renderQueue() {
   el.queueCount.textContent = `${queue.length} tracks`;
   el.queueList.innerHTML = "";
-  if (!queue.length) {
-    el.queueList.innerHTML = `<li class="empty-state">Queue is empty. Add tracks from Discover.</li>`;
-    return;
-  }
+  if (!queue.length) { el.queueList.innerHTML = `<li class="empty-state">Queue is empty.</li>`; return; }
   queue.forEach(id => el.queueList.appendChild(songRow(id, queue, null, true)));
 }
 
@@ -258,16 +312,8 @@ function showSuggestion() {
   let greeting = "Good evening", pick = "chill";
   if (h >= 5 && h < 12) { greeting = "Good morning"; pick = "focus"; }
   else if (h >= 12 && h < 18) { greeting = "Good afternoon"; pick = "workout"; }
-  el.suggest.innerHTML = `
-    <span>${greeting}. Try a <strong>${pick}</strong> session.</span>
-    <button type="button" class="btn-primary-sm">Play ${pick}</button>
-  `;
-  el.suggest.querySelector("button").onclick = () => {
-    mood = pick;
-    const ids = homeIds();
-    if (ids.length) playFrom(ids[0], ids);
-    renderHome();
-  };
+  el.suggest.innerHTML = `<span>${greeting}. Try a <strong>${pick}</strong> session.</span><button type="button" class="btn-primary-sm">Play ${pick}</button>`;
+  el.suggest.querySelector("button").onclick = () => { mood = pick; const ids = homeIds(); if (ids.length) playFrom(ids[0], ids); renderHome(); };
 }
 
 function createPlaylist(name) {
@@ -278,7 +324,6 @@ function createPlaylist(name) {
   save("wavely-playlists", playlists);
   return pl;
 }
-
 function addToPlaylist(pl, songId) {
   if (pl.songIds.includes(songId)) { toast("Already in " + pl.name); return; }
   pl.songIds.push(songId);
@@ -286,13 +331,11 @@ function addToPlaylist(pl, songId) {
   toast("Added to " + pl.name);
   render();
 }
-
 function removeFromPlaylist(pl, songId) {
   pl.songIds = pl.songIds.filter(x => x !== songId);
   save("wavely-playlists", playlists);
   render();
 }
-
 function deletePlaylist(pl) {
   playlists = playlists.filter(p => p.id !== pl.id);
   save("wavely-playlists", playlists);
@@ -324,34 +367,15 @@ function renderPlaylists() {
     else pl.songIds.forEach(id => ul.appendChild(songRow(id, pl.songIds, pl, false)));
     return;
   }
-
-  body.innerHTML = `
-    <div class="pl-form">
-      <input id="plName" placeholder="New playlist name..." maxlength="30" aria-label="New playlist name">
-      <button type="button" id="plCreate" class="btn-primary-sm">Create</button>
-    </div>
-    <div id="plList" class="pl-body"></div>
-  `;
-  const create = () => {
-    const made = createPlaylist($("plName").value);
-    if (made) { openPl = made.id; toast("Playlist created"); renderPlaylists(); }
-  };
+  body.innerHTML = `<div class="pl-form"><input id="plName" placeholder="New playlist name..." maxlength="30"><button type="button" id="plCreate" class="btn-primary-sm">Create</button></div><div id="plList" class="pl-body"></div>`;
+  const create = () => { const made = createPlaylist($("plName").value); if (made) { openPl = made.id; toast("Playlist created"); render(); } };
   $("plCreate").onclick = create;
   $("plName").onkeydown = e => { if (e.key === "Enter") create(); };
-
   const list = $("plList");
   playlists.forEach(p => {
     const card = document.createElement("div");
     card.className = "pl-card";
-    card.innerHTML = `
-      <button type="button" class="open-pl track-meta">
-        <span class="track-title">${esc(p.name)}</span>
-        <span class="track-artist">${p.songIds.length} songs</span>
-      </button>
-      <button type="button" class="play-pl ctrl-primary" style="width:36px;height:36px" aria-label="Play ${esc(p.name)}">
-        <span class="material-symbols-outlined" style="font-size:20px" aria-hidden="true">play_arrow</span>
-      </button>
-    `;
+    card.innerHTML = `<button type="button" class="open-pl track-meta"><span class="track-title">${esc(p.name)}</span><span class="track-artist">${p.songIds.length} songs</span></button><button type="button" class="play-pl ctrl-primary" style="width:36px;height:36px" aria-label="Play ${esc(p.name)}"><span class="material-symbols-outlined" style="font-size:20px">play_arrow</span></button>`;
     card.querySelector(".open-pl").onclick = () => { openPl = p.id; renderPlaylists(); };
     card.querySelector(".play-pl").onclick = () => p.songIds.length ? playFrom(p.songIds[0], p.songIds) : toast("This playlist is empty");
     list.appendChild(card);
@@ -360,30 +384,16 @@ function renderPlaylists() {
 
 function openAddDialog(id) {
   const s = byId(id);
-  dlg.innerHTML = `
-    <div class="dlg-box">
-      <h3>Add “${esc(s.title)}” to playlist</h3>
-      <div class="dlg-list pl-body"></div>
-      <div class="pl-form">
-        <input id="newPl" placeholder="New playlist name" maxlength="30">
-        <button type="button" id="newPlBtn" class="btn-primary-sm">Create + add</button>
-      </div>
-      <button type="button" id="dlgClose" class="pill" style="align-self:flex-end">Close</button>
-    </div>
-  `;
+  dlg.innerHTML = `<div class="dlg-box"><h3>Add “${esc(s.title)}” to playlist</h3><div class="dlg-list pl-body"></div><div class="pl-form"><input id="newPl" placeholder="New playlist name" maxlength="30"><button type="button" id="newPlBtn" class="btn-primary-sm">Create + add</button></div><button type="button" id="dlgClose" class="pill" style="align-self:flex-end">Close</button></div>`;
   const list = dlg.querySelector(".dlg-list");
   playlists.forEach(pl => {
     const b = document.createElement("button");
-    b.type = "button";
-    b.className = "pl-card";
+    b.type = "button"; b.className = "pl-card";
     b.innerHTML = `<span>${esc(pl.name)}</span><span class="tag">${pl.songIds.includes(id) ? "Added" : "+ Add"}</span>`;
     b.onclick = () => { addToPlaylist(pl, id); dlg.close(); };
     list.appendChild(b);
   });
-  $("newPlBtn").onclick = () => {
-    const pl = createPlaylist($("newPl").value);
-    if (pl) { addToPlaylist(pl, id); dlg.close(); }
-  };
+  $("newPlBtn").onclick = () => { const pl = createPlaylist($("newPl").value); if (pl) { addToPlaylist(pl, id); dlg.close(); } };
   $("dlgClose").onclick = () => dlg.close();
   dlg.showModal();
 }
@@ -399,22 +409,11 @@ function parseLyrics(text) {
   timed.sort((a, b) => a.time - b.time);
   return timed.length ? { lines: timed, synced: true } : { lines: plain, synced: false };
 }
-
-function loadLyrics() {
-  const r = parseLyrics(lyricsFor(current));
-  lines = r.lines; synced = r.synced; activeLine = -1;
-  renderLyrics();
-}
-
+function loadLyrics() { const r = parseLyrics(lyricsFor(current)); lines = r.lines; synced = r.synced; activeLine = -1; renderLyrics(); }
 function renderLyrics() {
-  if (!lines.length) {
-    el.lyrics.innerHTML = `<div class="empty-state">No lyrics yet.<br><button type="button" id="addLyr" class="btn-primary-sm" style="margin-top:12px">Add lyrics</button></div>`;
-    $("addLyr").onclick = openLyricsDialog;
-    return;
-  }
+  if (!lines.length) { el.lyrics.innerHTML = `<div class="empty-state">No lyrics yet.<br><button type="button" id="addLyr" class="btn-primary-sm" style="margin-top:12px">Add lyrics</button></div>`; $("addLyr").onclick = openLyricsDialog; return; }
   el.lyrics.innerHTML = lines.map((l, i) => `<p class="lyr-line${i === activeLine ? " active" : ""}">${esc(l.text)}</p>`).join("");
 }
-
 function syncLyrics() {
   if (!synced) return;
   let idx = -1;
@@ -423,88 +422,22 @@ function syncLyrics() {
   activeLine = idx;
   el.lyrics.querySelectorAll(".lyr-line").forEach((n, i) => n.classList.toggle("active", i === idx));
 }
-
 function openLyricsDialog() {
   const s = byId(current);
-  dlg.innerHTML = `
-    <div class="dlg-box">
-      <h3>Lyrics: ${esc(s.title)}</h3>
-      <textarea id="lyrText" rows="8" placeholder="[00:00.00] First line"></textarea>
-      <div class="section-head">
-        <button type="button" id="lyrStamp" class="pill">Stamp time</button>
-        <div class="utility-group">
-          <button type="button" id="lyrCancel" class="pill">Cancel</button>
-          <button type="button" id="lyrSave" class="btn-primary-sm">Save</button>
-        </div>
-      </div>
-    </div>
-  `;
-  const box = $("lyrText");
-  box.value = lyricsFor(current).trim();
+  dlg.innerHTML = `<div class="dlg-box"><h3>Lyrics: ${esc(s.title)}</h3><textarea id="lyrText" rows="8" placeholder="[00:00.00] First line"></textarea><div class="section-head"><button type="button" id="lyrStamp" class="pill">Stamp time</button><div class="utility-group"><button type="button" id="lyrCancel" class="pill">Cancel</button><button type="button" id="lyrSave" class="btn-primary-sm">Save</button></div></div></div>`;
+  const box = $("lyrText"); box.value = lyricsFor(current).trim();
   $("lyrStamp").onclick = () => {
-    const pos = box.selectionStart;
-    const start = pos ? box.value.lastIndexOf("\n", pos - 1) + 1 : 0;
-    const t = audio.currentTime;
-    const stamp = `[${String(Math.floor(t / 60)).padStart(2, "0")}:${(t % 60).toFixed(2).padStart(5, "0")}] `;
-    box.setRangeText(stamp, start, start, "end");
-    box.focus();
+    const pos = box.selectionStart; const start = pos ? box.value.lastIndexOf("\n", pos - 1) + 1 : 0; const t = audio.currentTime;
+    box.setRangeText(`[${String(Math.floor(t / 60)).padStart(2, "0")}:${(t % 60).toFixed(2).padStart(5, "0")}] `, start, start, "end"); box.focus();
   };
-  $("lyrSave").onclick = () => {
-    userLyrics[current] = box.value;
-    save("wavely-lyrics", userLyrics);
-    loadLyrics(); dlg.close(); toast("Lyrics saved");
-  };
+  $("lyrSave").onclick = () => { userLyrics[current] = box.value; save("wavely-lyrics", userLyrics); loadLyrics(); dlg.close(); toast("Lyrics saved"); };
   $("lyrCancel").onclick = () => dlg.close();
   dlg.showModal();
 }
 el.editLyrics.onclick = openLyricsDialog;
 
-let userProfile = load("wavely-profile", { name: "Maya Lin", handle: "@mayalin", bio: "Building focus playlists and late-night ambient sessions." });
-
-$("profileBtn").onclick = () => {
-  dlg.innerHTML = `
-    <div class="dlg-box">
-      <div class="section-head">
-        <h3>${esc(userProfile.name)}</h3>
-        <span class="tag">${esc(userProfile.handle)}</span>
-      </div>
-      <div class="pl-card">
-        <span>Liked tracks: <strong>${likedIds.length}</strong></span>
-        <span>Playlists: <strong>${playlists.length}</strong></span>
-      </div>
-      <input id="profName" value="${esc(userProfile.name)}" placeholder="Display name" class="pl-form">
-      <textarea id="profBio" rows="2" placeholder="Short bio">${esc(userProfile.bio)}</textarea>
-      <div class="section-head">
-        <button type="button" id="profClose" class="pill">Close</button>
-        <button type="button" id="profSave" class="btn-primary-sm">Save profile</button>
-      </div>
-    </div>
-  `;
-  $("profClose").onclick = () => dlg.close();
-  $("profSave").onclick = () => {
-    userProfile.name = $("profName").value.trim() || userProfile.name;
-    userProfile.bio = $("profBio").value.trim() || userProfile.bio;
-    save("wavely-profile", userProfile);
-    dlg.close();
-    toast("Profile updated");
-  };
-  dlg.showModal();
-};
-
 el.shortcutsBtn.onclick = () => {
-  dlg.innerHTML = `
-    <div class="dlg-box">
-      <h3>Keyboard shortcuts</h3>
-      <div class="pl-body" style="font-size:13px">
-        <div class="section-head"><span>Play / Pause</span><kbd class="tag">Space</kbd></div>
-        <div class="section-head"><span>Seek ±5s</span><kbd class="tag">← / →</kbd></div>
-        <div class="section-head"><span>Mute / Unmute</span><kbd class="tag">M</kbd></div>
-        <div class="section-head"><span>Toggle Shuffle</span><kbd class="tag">S</kbd></div>
-        <div class="section-head"><span>Cycle Loop</span><kbd class="tag">L</kbd></div>
-      </div>
-      <button type="button" id="scClose" class="btn-primary-sm" style="align-self:flex-end">Done</button>
-    </div>
-  `;
+  dlg.innerHTML = `<div class="dlg-box"><h3>Keyboard shortcuts</h3><div class="pl-body" style="font-size:13px"><div class="section-head"><span>Play / Pause</span><kbd class="tag">Space</kbd></div><div class="section-head"><span>Seek ±5s</span><kbd class="tag">← / →</kbd></div><div class="section-head"><span>Mute / Unmute</span><kbd class="tag">M</kbd></div><div class="section-head"><span>Toggle Shuffle</span><kbd class="tag">S</kbd></div><div class="section-head"><span>Cycle Loop</span><kbd class="tag">L</kbd></div></div><button type="button" id="scClose" class="btn-primary-sm" style="align-self:flex-end">Done</button></div>`;
   $("scClose").onclick = () => dlg.close();
   dlg.showModal();
 };
@@ -514,47 +447,33 @@ el.localFileInput.onchange = e => {
   const files = Array.from(e.target.files || []);
   if (!files.length) return;
   files.forEach(file => {
-    const url = URL.createObjectURL(file);
-    const newId = Date.now() + Math.floor(Math.random() * 1000);
-    songs.unshift({ id: newId, title: file.name.replace(/\.[^/.]+$/, ""), artist: "Local File", mood: "focus", durationHint: "--:--", lyrics: "", src: url });
-    queue.unshift(newId);
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    songs.unshift({ id, title: file.name.replace(/\.[^/.]+$/, ""), artist: "Local File", mood: "focus", durationHint: "--:--", lyrics: "", src: URL.createObjectURL(file) });
+    queue.unshift(id);
   });
-  loadSong(songs[0].id);
-  play();
+  loadSong(songs[0].id); play();
   toast(`Added ${files.length} local track${files.length > 1 ? "s" : ""}`);
 };
 
 let sleepTimer = null, sleepLeft = 0;
 el.sleep.onchange = () => {
-  clearInterval(sleepTimer);
-  audio.volume = el.volume.value;
+  clearInterval(sleepTimer); audio.volume = el.volume.value;
   const mins = parseFloat(el.sleep.value);
   if (!mins) { el.sleepLabel.textContent = ""; return; }
-  sleepLeft = Math.round(mins * 60);
-  el.sleepLabel.textContent = format(sleepLeft);
+  sleepLeft = Math.round(mins * 60); el.sleepLabel.textContent = format(sleepLeft);
   sleepTimer = setInterval(() => {
-    sleepLeft--;
-    el.sleepLabel.textContent = format(sleepLeft);
+    sleepLeft--; el.sleepLabel.textContent = format(sleepLeft);
     if (sleepLeft <= 10) audio.volume = el.volume.value * Math.max(sleepLeft, 0) / 10;
-    if (sleepLeft <= 0) {
-      clearInterval(sleepTimer);
-      pause();
-      audio.volume = el.volume.value;
-      el.sleep.value = "0";
-      el.sleepLabel.textContent = "";
-      toast("Sleep timer finished");
-    }
+    if (sleepLeft <= 0) { clearInterval(sleepTimer); pause(); audio.volume = el.volume.value; el.sleep.value = "0"; el.sleepLabel.textContent = ""; toast("Sleep timer finished"); }
   }, 1000);
 };
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (!SR) el.mic.hidden = true;
 else {
-  const rec = new SR();
-  rec.lang = "en-US";
+  const rec = new SR(); rec.lang = "en-US";
   rec.onresult = e => {
-    const said = e.results[0][0].transcript.toLowerCase();
-    toast(`Heard: "${said}"`);
+    const said = e.results[0][0].transcript.toLowerCase(); toast(`Heard: "${said}"`);
     if (said.includes("pause") || said.includes("stop")) pause();
     else if (said.includes("next")) next();
     else if (said.includes("previous") || said.includes("back")) prev();
@@ -564,76 +483,22 @@ else {
 }
 
 el.play.onclick = () => (audio.paused ? play() : pause());
-el.next.onclick = next;
-el.prev.onclick = prev;
-el.loop.onclick = cycleLoop;
+el.next.onclick = next; el.prev.onclick = prev; el.loop.onclick = cycleLoop;
 el.likeCurrentBtn.onclick = () => toggleLike(current);
-el.shuffleBtn.onclick = () => {
-  shuffle = !shuffle;
-  el.shuffleBtn.setAttribute("aria-pressed", shuffle);
-  el.shuffleBtn.classList.toggle("active", shuffle);
-  toast(shuffle ? "Shuffle on" : "Shuffle off");
-};
-el.speedBtn.onclick = () => {
-  speedIdx = (speedIdx + 1) % SPEEDS.length;
-  audio.playbackRate = SPEEDS[speedIdx];
-  el.speedBtn.querySelector("span").textContent = SPEEDS[speedIdx].toFixed(2).replace(/\.00$/, ".0") + "x";
-  toast(`Playback speed ${SPEEDS[speedIdx]}x`);
-};
-el.muteBtn.onclick = () => {
-  audio.muted = !audio.muted;
-  el.volumeIcon.textContent = audio.muted || audio.volume === 0 ? "volume_off" : "volume_up";
-};
+el.shuffleBtn.onclick = () => { shuffle = !shuffle; el.shuffleBtn.setAttribute("aria-pressed", shuffle); el.shuffleBtn.classList.toggle("active", shuffle); toast(shuffle ? "Shuffle on" : "Shuffle off"); };
+el.speedBtn.onclick = () => { speedIdx = (speedIdx + 1) % SPEEDS.length; audio.playbackRate = SPEEDS[speedIdx]; el.speedBtn.querySelector("span").textContent = SPEEDS[speedIdx].toFixed(2).replace(/\.00$/, ".0") + "x"; toast(`Speed ${SPEEDS[speedIdx]}x`); };
+el.muteBtn.onclick = () => { audio.muted = !audio.muted; el.volumeIcon.textContent = audio.muted || audio.volume === 0 ? "volume_off" : "volume_up"; };
 el.searchInput.oninput = e => { searchQuery = e.target.value; renderHome(); };
 
-audio.addEventListener("play", () => {
-  el.playIcon.textContent = "pause";
-  el.play.setAttribute("aria-label", "Pause");
-  el.vinyl.classList.add("playing");
-  el.eqBars.classList.add("playing");
-  el.playerStateLabel.textContent = "Playing now";
-});
-audio.addEventListener("pause", () => {
-  el.playIcon.textContent = "play_arrow";
-  el.play.setAttribute("aria-label", "Play");
-  el.vinyl.classList.remove("playing");
-  el.eqBars.classList.remove("playing");
-  el.playerStateLabel.textContent = "Paused";
-});
-audio.addEventListener("loadedmetadata", () => {
-  el.duration.textContent = format(audio.duration);
-  durations[current] = format(audio.duration);
-  render();
-});
-audio.addEventListener("timeupdate", () => {
-  if (!audio.duration) return;
-  el.progress.value = (audio.currentTime / audio.duration) * 100;
-  fillBar(el.progress);
-  el.current.textContent = format(audio.currentTime);
-  syncLyrics();
-});
-audio.addEventListener("ended", () => {
-  if (!autoplay) return;
-  const isLast = queue.indexOf(current) >= queue.length - 1;
-  if (!isLast || loop === "all" || shuffle) next();
-});
+audio.addEventListener("play", () => { el.playIcon.textContent = "pause"; el.play.setAttribute("aria-label", "Pause"); el.vinyl.classList.add("playing"); el.eqBars.classList.add("playing"); el.playerStateLabel.textContent = "Playing now"; });
+audio.addEventListener("pause", () => { el.playIcon.textContent = "play_arrow"; el.play.setAttribute("aria-label", "Play"); el.vinyl.classList.remove("playing"); el.eqBars.classList.remove("playing"); el.playerStateLabel.textContent = "Paused"; });
+audio.addEventListener("loadedmetadata", () => { el.duration.textContent = format(audio.duration); durations[current] = format(audio.duration); render(); });
+audio.addEventListener("timeupdate", () => { if (!audio.duration) return; el.progress.value = (audio.currentTime / audio.duration) * 100; fillBar(el.progress); el.current.textContent = format(audio.currentTime); syncLyrics(); });
+audio.addEventListener("ended", () => { if (!autoplay) return; const isLast = queue.indexOf(current) >= queue.length - 1; if (!isLast || loop === "all" || shuffle) next(); });
 
-el.progress.oninput = () => {
-  if (audio.duration) audio.currentTime = (el.progress.value / 100) * audio.duration;
-  fillBar(el.progress);
-};
-el.volume.oninput = () => {
-  audio.volume = el.volume.value;
-  audio.muted = false;
-  el.volumeIcon.textContent = audio.volume === 0 ? "volume_off" : "volume_up";
-  fillBar(el.volume);
-};
-el.autoplay.onclick = () => {
-  autoplay = !autoplay;
-  el.autoplay.setAttribute("aria-pressed", autoplay);
-  el.autoplay.classList.toggle("active", autoplay);
-  el.autoplay.querySelector("span:last-child").textContent = autoplay ? "Autoplay on" : "Autoplay off";
-};
+el.progress.oninput = () => { if (audio.duration) audio.currentTime = (el.progress.value / 100) * audio.duration; fillBar(el.progress); };
+el.volume.oninput = () => { audio.volume = el.volume.value; audio.muted = false; el.volumeIcon.textContent = audio.volume === 0 ? "volume_off" : "volume_up"; fillBar(el.volume); };
+el.autoplay.onclick = () => { autoplay = !autoplay; el.autoplay.setAttribute("aria-pressed", autoplay); el.autoplay.classList.toggle("active", autoplay); el.autoplay.querySelector("span:last-child").textContent = autoplay ? "Autoplay on" : "Autoplay off"; };
 
 document.addEventListener("keydown", e => {
   if (/BUTTON|INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
@@ -650,6 +515,8 @@ function render() {
   renderHome();
   renderQueue();
   renderPlaylists();
+  renderArtist();
+  renderProfile();
 }
 
 audio.volume = el.volume.value;
@@ -658,4 +525,5 @@ applyLoop();
 showSuggestion();
 loadSong(songs[0].id);
 showView("home");
+showPage("player");
 
