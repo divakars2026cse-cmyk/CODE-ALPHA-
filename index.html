@@ -27,25 +27,31 @@
           </div>
         </div>
 
+        <nav class="app-nav" aria-label="App navigation">
+          <button type="button" class="nav-pill active" data-page="player">Player</button>
+          <button type="button" class="nav-pill" data-page="artist">Artist</button>
+          <button type="button" class="nav-pill" data-page="profile">Profile</button>
+        </nav>
+
         <div class="topbar-actions">
           <input type="file" id="localFileInput" accept="audio/*" multiple hidden>
           <button type="button" id="addLocalBtn" class="btn-secondary">
             <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
-            <span>Add local track</span>
+            <span class="hide-sm">Add local track</span>
           </button>
           <button type="button" id="shortcutsBtn" class="btn-icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
             <span class="material-symbols-outlined" aria-hidden="true">keyboard</span>
           </button>
-          <button type="button" id="profileBtn" class="pill" aria-label="Open user profile">
-            <span class="material-symbols-outlined" aria-hidden="true">person</span>
-            <span>Profile</span>
+          <button type="button" id="profileBtn" class="avatar-pill" aria-label="Open user profile">
+            <span id="navAvatar" class="avatar-circle">ML</span>
+            <span class="hide-sm">Profile</span>
           </button>
         </div>
       </div>
     </header>
 
-    <!-- Main Two-Column Studio Workspace -->
-    <main class="workspace">
+    <!-- PAGE 1: PLAYER -->
+    <main id="pagePlayer" class="workspace app-page">
       <!-- LEFT DECK: Now Playing -->
       <section class="card player-deck" aria-label="Now playing">
         <div class="deck-status-row">
@@ -76,7 +82,7 @@
                 <span class="eq-bar"></span>
               </div>
             </div>
-            <p id="artist" class="artist-name">T. Schürger</p>
+            <button type="button" id="artist" class="artist-link">T. Schürger</button>
           </div>
         </div>
 
@@ -163,7 +169,6 @@
           </button>
         </nav>
 
-        <!-- VIEW: DISCOVER -->
         <div id="viewHome" class="view">
           <div id="suggest" class="suggest-banner"></div>
           <div class="filter-bar">
@@ -176,7 +181,6 @@
           <ul id="homeList" class="track-list"></ul>
         </div>
 
-        <!-- VIEW: QUEUE -->
         <div id="viewQueue" class="view" hidden>
           <div class="section-head">
             <h2>Up next</h2>
@@ -185,12 +189,10 @@
           <ul id="queueList" class="track-list"></ul>
         </div>
 
-        <!-- VIEW: PLAYLISTS -->
         <div id="viewPlaylists" class="view" hidden>
           <div id="plBody" class="pl-body"></div>
         </div>
 
-        <!-- VIEW: LYRICS -->
         <div id="viewLyrics" class="view" hidden>
           <div class="section-head border-bottom">
             <h2 id="lyrTitle"></h2>
@@ -203,6 +205,112 @@
         </div>
       </section>
     </main>
+
+    <!-- PAGE 2: ARTIST DETAIL -->
+    <main id="pageArtist" class="page-container app-page" hidden>
+      <section class="card artist-hero">
+        <div class="artist-hero-left">
+          <div class="avatar-lg">TS</div>
+          <div>
+            <span class="eyebrow">Verified studio artist</span>
+            <h1 class="display-title">T. Schürger</h1>
+            <p class="artist-sub">124,800 monthly listeners · Electronic &amp; Focus</p>
+          </div>
+        </div>
+        <div class="utility-group">
+          <button type="button" id="artistPlayAll" class="btn-primary-pill">
+            <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">play_arrow</span>
+            <span>Play all</span>
+          </button>
+          <button type="button" id="followBtn" class="pill" aria-pressed="false">Follow</button>
+        </div>
+      </section>
+
+      <div class="two-col">
+        <section class="card">
+          <h2 class="card-title">Popular tracks</h2>
+          <ul id="artistTrackList" class="track-list"></ul>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">Releases</h2>
+          <div class="pl-card">
+            <div>
+              <strong>SoundHelix Sessions Vol. 1</strong>
+              <p class="track-artist">2026 · 5 tracks · 21m</p>
+            </div>
+            <button type="button" class="pill open-player-btn">Open</button>
+          </div>
+          <div class="pl-card">
+            <div>
+              <strong>Nocturnal Focus</strong>
+              <p class="track-artist">2025 · 4 tracks · 18m</p>
+            </div>
+            <button type="button" class="pill open-player-btn">Open</button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- PAGE 3: USER PROFILE -->
+    <main id="pageProfile" class="page-container app-page" hidden>
+      <div class="two-col">
+        <section class="card">
+          <div class="section-head">
+            <div class="artist-hero-left">
+              <div id="profileAvatar" class="avatar-md">ML</div>
+              <div>
+                <h1 id="profileName" class="card-title">Maya Lin</h1>
+                <span id="profileHandle" class="mono-time">@mayalin</span>
+              </div>
+            </div>
+            <button type="button" id="editProfileBtn" class="btn-primary-sm">Edit profile</button>
+          </div>
+          <p id="profileBio" class="artist-sub">Software engineering intern building focus playlists, synced LRC lyrics, and late-night ambient sessions.</p>
+          <div class="stat-grid">
+            <div><strong class="stat-val">42.6h</strong><span class="track-artist">Listened</span></div>
+            <div><strong id="statLiked" class="stat-val">1</strong><span class="track-artist">Liked tracks</span></div>
+            <div><strong id="statPlaylists" class="stat-val">1</strong><span class="track-artist">Playlists</span></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">Audio preferences</h2>
+          <label class="pref-row">
+            <span>Autoplay next track</span>
+            <input type="checkbox" id="prefAutoplay" checked>
+          </label>
+          <label class="pref-row">
+            <span>Voice command listener</span>
+            <input type="checkbox" id="prefVoice">
+          </label>
+          <div class="pref-row">
+            <span>Default playback speed</span>
+            <select id="prefSpeed" class="sleep-select">
+              <option value="1">1.0x</option>
+              <option value="1.25">1.25x</option>
+              <option value="1.5">1.5x</option>
+            </select>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+      <button type="button" class="mob-nav-btn active" data-page="player">
+        <span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>
+        <span>Player</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-page="artist">
+        <span class="material-symbols-outlined" aria-hidden="true">artist</span>
+        <span>Artist</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-page="profile">
+        <span class="material-symbols-outlined" aria-hidden="true">person</span>
+        <span>Profile</span>
+      </button>
+    </nav>
   </div>
 
   <dialog id="dlg"></dialog>
@@ -210,4 +318,6 @@
   <script src="script.js"></script>
 </body>
 </html>
-```
+
+
+
