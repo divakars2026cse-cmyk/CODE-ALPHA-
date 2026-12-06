@@ -1,323 +1,101 @@
-
 <!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#121029">
-  <title>Wavely Music Player</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Red+Hat+Text:wght@500;600;700&family=Source+Code+Pro:wght@500&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
-</head>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14102b"><link rel="manifest" href="manifest.json">
+<title>STRINGZ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&display=block" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
 <body>
-  <div class="shell">
-    <!-- Top Studio Bar -->
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div class="brand">
-          <div class="brand-mark" aria-hidden="true">
-            <span class="material-symbols-outlined">graphic_eq</span>
-          </div>
-          <div>
-            <span class="brand-name">Wavely</span>
-            <span class="brand-sub">Studio Audio Workspace</span>
-          </div>
-        </div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<section id="auth">
+  <form id="authForm" class="auth-card" novalidate>
+    <div class="logo"><span class="material-symbols-outlined">graphic_eq</span></div>
+    <h1 id="authTitle">Welcome back</h1>
+    <p class="sub" id="authSub">Sign in to pick up where you left off.</p>
+    <label id="nameWrap" hidden>Name<input id="aName" autocomplete="name" placeholder="Maya Lin"></label>
+    <label>Email<input id="aEmail" type="email" autocomplete="email" placeholder="you@example.com" required></label>
+    <label>Password<input id="aPass" type="password" autocomplete="current-password" placeholder="At least 6 characters" required></label>
+    <p id="authErr" class="err" role="alert"></p>
+    <button type="button" class="link" id="forgot" style="align-self:flex-end;margin-top:-8px">Forgot password?</button>
+    <button class="btn" id="authBtn" type="submit">Sign in</button>
+    <button class="btn ghost" id="googleBtn" type="button"><span class="material-symbols-outlined">account_circle</span>Continue with Google</button>
+    <button class="btn ghost" id="guestBtn" type="button">Continue as guest</button>
+    <p class="sub">
+      <span id="authSwitchText">New to Wavely?</span>
+      <button type="button" class="link" id="authSwitch">Create an account</button>
+    </p>
+  </form>
+</section>
 
-        <nav class="app-nav" aria-label="App navigation">
-          <button type="button" class="nav-pill active" data-page="player">Player</button>
-          <button type="button" class="nav-pill" data-page="artist">Artist</button>
-          <button type="button" class="nav-pill" data-page="profile">Profile</button>
-        </nav>
-
-        <div class="topbar-actions">
-          <input type="file" id="localFileInput" accept="audio/*" multiple hidden>
-          <button type="button" id="addLocalBtn" class="btn-secondary">
-            <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
-            <span class="hide-sm">Add local track</span>
-          </button>
-          <button type="button" id="shortcutsBtn" class="btn-icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
-            <span class="material-symbols-outlined" aria-hidden="true">keyboard</span>
-          </button>
-          <button type="button" id="profileBtn" class="avatar-pill" aria-label="Open user profile">
-            <span id="navAvatar" class="avatar-circle">ML</span>
-            <span class="hide-sm">Profile</span>
-          </button>
-        </div>
-      </div>
-    </header>
-
-    <!-- PAGE 1: PLAYER -->
-    <main id="pagePlayer" class="workspace app-page">
-      <!-- LEFT DECK: Now Playing -->
-      <section class="card player-deck" aria-label="Now playing">
-        <div class="deck-status-row">
-          <div class="status-pill">
-            <span id="playingDot" class="status-dot"></span>
-            <span id="playerStateLabel" class="status-text">Ready to play</span>
-          </div>
-          <div class="deck-badges">
-            <span id="playerMoodBadge" class="mood-badge">Focus</span>
-            <button type="button" id="likeCurrentBtn" class="icon-circle" aria-label="Favorite current track" aria-pressed="false">
-              <span class="material-symbols-outlined" aria-hidden="true">favorite</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="vinyl-stage">
-          <div id="vinyl" class="vinyl-disc" aria-hidden="true">
-            <div class="vinyl-spindle"></div>
-          </div>
-
-          <div class="track-heading">
-            <div class="title-row">
-              <h1 id="title">Midnight Telemetry</h1>
-              <div id="eqBars" class="eq-bars" aria-hidden="true">
-                <span class="eq-bar"></span>
-                <span class="eq-bar"></span>
-                <span class="eq-bar"></span>
-                <span class="eq-bar"></span>
-              </div>
-            </div>
-            <button type="button" id="artist" class="artist-link">T. Schürger</button>
-          </div>
-        </div>
-
-        <div class="progress-block">
-          <input type="range" id="progress" min="0" max="100" value="0" step="0.1" aria-label="Seek track position" class="wavely-range">
-          <div class="time-row">
-            <span id="current" class="mono-time">0:00</span>
-            <span id="duration" class="mono-time">0:00</span>
-          </div>
-        </div>
-
-        <div class="transport">
-          <button type="button" id="shuffleBtn" class="ctrl-ghost" aria-label="Shuffle queue" aria-pressed="false" title="Shuffle (S)">
-            <span class="material-symbols-outlined" aria-hidden="true">shuffle</span>
-          </button>
-          <button type="button" id="prev" class="ctrl-secondary" aria-label="Previous song">
-            <span class="material-symbols-outlined" aria-hidden="true">skip_previous</span>
-          </button>
-          <button type="button" id="play" class="ctrl-primary" aria-label="Play">
-            <span class="material-symbols-outlined" id="playIcon" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">play_arrow</span>
-          </button>
-          <button type="button" id="next" class="ctrl-secondary" aria-label="Next song">
-            <span class="material-symbols-outlined" aria-hidden="true">skip_next</span>
-          </button>
-          <button type="button" id="loop" class="ctrl-ghost" aria-label="Loop mode" aria-pressed="false" title="Loop mode (L)">
-            <span class="material-symbols-outlined" id="loopIcon" aria-hidden="true">repeat</span>
-          </button>
-        </div>
-
-        <div class="volume-row">
-          <button type="button" id="muteBtn" class="icon-circle-sm" aria-label="Mute">
-            <span class="material-symbols-outlined" id="volumeIcon" aria-hidden="true">volume_up</span>
-          </button>
-          <input type="range" id="volume" min="0" max="1" step="0.01" value="0.7" aria-label="Volume" class="wavely-range flex-1">
-          <button type="button" id="speedBtn" class="speed-btn" aria-label="Playback speed">
-            <span>1.0x</span>
-          </button>
-        </div>
-
-        <div class="utility-strip">
-          <div class="utility-group">
-            <button type="button" id="autoplay" class="pill active" aria-pressed="true">
-              <span class="material-symbols-outlined" aria-hidden="true">autoplay</span>
-              <span>Autoplay on</span>
-            </button>
-            <button type="button" id="mic" class="pill">
-              <span class="material-symbols-outlined" aria-hidden="true">mic</span>
-              <span>Voice</span>
-            </button>
-          </div>
-
-          <div class="sleep-group">
-            <span class="material-symbols-outlined" aria-hidden="true">bedtime</span>
-            <select id="sleep" aria-label="Sleep timer" class="sleep-select">
-              <option value="0">Sleep: off</option>
-              <option value="0.5">30s (test)</option>
-              <option value="15">15 min</option>
-              <option value="30">30 min</option>
-              <option value="60">60 min</option>
-            </select>
-            <span id="sleepLabel" class="sleep-label"></span>
-          </div>
-        </div>
-      </section>
-
-      <!-- RIGHT WORKSPACE: Library, Queue, Playlists, Lyrics -->
-      <section class="card library-deck" aria-label="Music library">
-        <nav class="tabs" aria-label="Library sections">
-          <button type="button" class="tab-btn active" data-view="home">
-            <span class="material-symbols-outlined" aria-hidden="true">library_music</span>
-            <span>Discover</span>
-          </button>
-          <button type="button" class="tab-btn" data-view="queue">
-            <span class="material-symbols-outlined" aria-hidden="true">queue_music</span>
-            <span>Queue</span>
-          </button>
-          <button type="button" class="tab-btn" data-view="playlists">
-            <span class="material-symbols-outlined" aria-hidden="true">playlist_play</span>
-            <span>Playlists</span>
-          </button>
-          <button type="button" class="tab-btn" data-view="lyrics">
-            <span class="material-symbols-outlined" aria-hidden="true">lyrics</span>
-            <span>Lyrics</span>
-          </button>
-        </nav>
-
-        <div id="viewHome" class="view">
-          <div id="suggest" class="suggest-banner"></div>
-          <div class="filter-bar">
-            <div class="search-wrap">
-              <span class="material-symbols-outlined search-icon" aria-hidden="true">search</span>
-              <input type="search" id="searchInput" placeholder="Search tracks or artists..." aria-label="Search tracks or artists">
-            </div>
-            <div id="chips" class="chips"></div>
-          </div>
-          <ul id="homeList" class="track-list"></ul>
-        </div>
-
-        <div id="viewQueue" class="view" hidden>
-          <div class="section-head">
-            <h2>Up next</h2>
-            <span id="queueCount" class="muted-count"></span>
-          </div>
-          <ul id="queueList" class="track-list"></ul>
-        </div>
-
-        <div id="viewPlaylists" class="view" hidden>
-          <div id="plBody" class="pl-body"></div>
-        </div>
-
-        <div id="viewLyrics" class="view" hidden>
-          <div class="section-head border-bottom">
-            <h2 id="lyrTitle"></h2>
-            <button type="button" id="editLyrics" class="pill">
-              <span class="material-symbols-outlined" aria-hidden="true">edit</span>
-              <span>Edit lyrics</span>
-            </button>
-          </div>
-          <div id="lyrics" class="lyrics-box"></div>
-        </div>
-      </section>
-    </main>
-
-    <!-- PAGE 2: ARTIST DETAIL -->
-    <main id="pageArtist" class="page-container app-page" hidden>
-      <section class="card artist-hero">
-        <div class="artist-hero-left">
-          <div class="avatar-lg">TS</div>
-          <div>
-            <span class="eyebrow">Verified studio artist</span>
-            <h1 class="display-title">T. Schürger</h1>
-            <p class="artist-sub">124,800 monthly listeners · Electronic &amp; Focus</p>
-          </div>
-        </div>
-        <div class="utility-group">
-          <button type="button" id="artistPlayAll" class="btn-primary-pill">
-            <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">play_arrow</span>
-            <span>Play all</span>
-          </button>
-          <button type="button" id="followBtn" class="pill" aria-pressed="false">Follow</button>
-        </div>
-      </section>
-
-      <div class="two-col">
-        <section class="card">
-          <h2 class="card-title">Popular tracks</h2>
-          <ul id="artistTrackList" class="track-list"></ul>
-        </section>
-
-        <section class="card">
-          <h2 class="card-title">Releases</h2>
-          <div class="pl-card">
-            <div>
-              <strong>SoundHelix Sessions Vol. 1</strong>
-              <p class="track-artist">2026 · 5 tracks · 21m</p>
-            </div>
-            <button type="button" class="pill open-player-btn">Open</button>
-          </div>
-          <div class="pl-card">
-            <div>
-              <strong>Nocturnal Focus</strong>
-              <p class="track-artist">2025 · 4 tracks · 18m</p>
-            </div>
-            <button type="button" class="pill open-player-btn">Open</button>
-          </div>
-        </section>
-      </div>
-    </main>
-
-    <!-- PAGE 3: USER PROFILE -->
-    <main id="pageProfile" class="page-container app-page" hidden>
-      <div class="two-col">
-        <section class="card">
-          <div class="section-head">
-            <div class="artist-hero-left">
-              <div id="profileAvatar" class="avatar-md">ML</div>
-              <div>
-                <h1 id="profileName" class="card-title">Maya Lin</h1>
-                <span id="profileHandle" class="mono-time">@mayalin</span>
-              </div>
-            </div>
-            <button type="button" id="editProfileBtn" class="btn-primary-sm">Edit profile</button>
-          </div>
-          <p id="profileBio" class="artist-sub">Software engineering intern building focus playlists, synced LRC lyrics, and late-night ambient sessions.</p>
-          <div class="stat-grid">
-            <div><strong class="stat-val">42.6h</strong><span class="track-artist">Listened</span></div>
-            <div><strong id="statLiked" class="stat-val">1</strong><span class="track-artist">Liked tracks</span></div>
-            <div><strong id="statPlaylists" class="stat-val">1</strong><span class="track-artist">Playlists</span></div>
-          </div>
-        </section>
-
-        <section class="card">
-          <h2 class="card-title">Audio preferences</h2>
-          <label class="pref-row">
-            <span>Autoplay next track</span>
-            <input type="checkbox" id="prefAutoplay" checked>
-          </label>
-          <label class="pref-row">
-            <span>Voice command listener</span>
-            <input type="checkbox" id="prefVoice">
-          </label>
-          <div class="pref-row">
-            <span>Default playback speed</span>
-            <select id="prefSpeed" class="sleep-select">
-              <option value="1">1.0x</option>
-              <option value="1.25">1.25x</option>
-              <option value="1.5">1.5x</option>
-            </select>
-          </div>
-        </section>
-      </div>
-    </main>
-
-    <!-- Mobile Bottom Navigation -->
-    <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
-      <button type="button" class="mob-nav-btn active" data-page="player">
-        <span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>
-        <span>Player</span>
-      </button>
-      <button type="button" class="mob-nav-btn" data-page="artist">
-        <span class="material-symbols-outlined" aria-hidden="true">artist</span>
-        <span>Artist</span>
-      </button>
-      <button type="button" class="mob-nav-btn" data-page="profile">
-        <span class="material-symbols-outlined" aria-hidden="true">person</span>
-        <span>Profile</span>
-      </button>
+<div id="app" hidden>
+  <aside class="side">
+    <div class="brand"><span class="logo sm"><span class="material-symbols-outlined">graphic_eq</span></span>Wavely</div>
+    <nav>
+      <button data-page="home" class="on"><span class="material-symbols-outlined">home</span>Home</button>
+      <button data-page="liked"><span class="material-symbols-outlined">favorite</span>Liked</button>
+      <button data-page="profile"><span class="material-symbols-outlined">person</span>Profile</button>
     </nav>
-  </div>
+    <button class="btn ghost" id="addLocal"><span class="material-symbols-outlined">upload_file</span>Add local track</button>
+    <input type="file" id="file" accept="audio/*" multiple hidden>
+  </aside>
 
-  <dialog id="dlg"></dialog>
-  <div id="toast" role="status"></div>
-  <script src="script.js"></script>
-</body>
-</html>
+  <main>
+    <section id="pg-home" class="pg">
+      <h1 id="greet">Good evening</h1>
+      <div class="search"><span class="material-symbols-outlined">search</span><input id="q" type="search" placeholder="Search tracks or artists" aria-label="Search"></div>
+      <div id="chips" class="chips"></div>
+      <ul id="homeList" class="list"></ul>
+    </section>
+    <section id="pg-liked" class="pg" hidden>
+      <h1>Liked tracks</h1><ul id="likedList" class="list"></ul>
+    </section>
+    <section id="pg-profile" class="pg" hidden>
+      <div class="prof"><div id="avatar" class="avatar">ML</div><div><h1 id="pName">Maya Lin</h1><p class="sub" id="pEmail"></p></div></div>
+      <div class="xp"><div><b id="lvl">Level 1</b><span id="xpTx">0 / 100 XP</span></div><i><u id="xpBar"></u></i><small>Earn XP by finishing tracks and liking music.</small></div>
+      <div class="stats"><div><b id="sLiked">0</b>Liked</div><div><b id="sTracks">0</b>Tracks</div></div>
+      <button class="btn ghost" id="sndBtn"><span class="material-symbols-outlined">volume_up</span><span id="sndTx">Sound effects on</span></button>
+      <button class="btn ghost" id="signOut" style="margin-top:10px"><span class="material-symbols-outlined">logout</span>Sign out</button>
+    </section>
+  </main>
 
+  <aside id="np" class="np" aria-label="Now playing">
+    <button id="npClose" class="icon only-m" aria-label="Close player"><span class="material-symbols-outlined">expand_more</span></button>
+    <div class="vinyl-wrap" id="stage"><div class="glow"></div><div class="tilt" id="tilt"><div id="vinyl" class="vinyl"><i></i></div></div></div>
+    <div class="meta"><div><h2 id="title">Midnight Telemetry</h2><p id="artist">T. Schürger</p></div>
+      <button id="like" class="icon" aria-label="Like"><span class="material-symbols-outlined">favorite</span></button></div>
+    <input id="seek" class="range" type="range" min="0" max="100" step="0.1" value="0" aria-label="Seek">
+    <div class="times"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+    <div class="ctrl">
+      <button id="shuf" class="icon" aria-label="Shuffle" aria-pressed="false"><span class="material-symbols-outlined">shuffle</span></button>
+      <button id="prev" class="icon" aria-label="Previous"><span class="material-symbols-outlined">skip_previous</span></button>
+      <button id="play" class="play" aria-label="Play"><span class="material-symbols-outlined" id="playIc">play_arrow</span></button>
+      <button id="next" class="icon" aria-label="Next"><span class="material-symbols-outlined">skip_next</span></button>
+      <button id="loop" class="icon" aria-label="Loop" aria-pressed="false"><span class="material-symbols-outlined" id="loopIc">repeat</span></button>
+    </div>
+    <div class="extra">
+      <span class="material-symbols-outlined">volume_up</span>
+      <input id="vol" class="range" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">
+      <button id="speed" class="chip">1x</button>
+      <button id="sleep" class="chip"><span class="material-symbols-outlined">bedtime</span><span id="sleepTx">Off</span></button>
+    </div>
+    <div id="lyrics" class="lyrics"></div>
+  </aside>
 
+  <button id="mini" class="mini" aria-label="Open player">
+    <i id="miniDot" class="dot"></i><div><b id="miniT">Midnight Telemetry</b><span id="miniA">T. Schürger</span></div>
+    <span id="miniPlay" class="icon" role="button" aria-label="Play or pause"><span class="material-symbols-outlined" id="miniIc">play_arrow</span></span>
+    <i id="miniBar" class="bar"></i>
+  </button>
 
+  <nav class="tabbar" aria-label="Main">
+    <button data-page="home" class="on"><span class="material-symbols-outlined">home</span>Home</button>
+    <button data-page="liked"><span class="material-symbols-outlined">favorite</span>Liked</button>
+    <button data-page="profile"><span class="material-symbols-outlined">person</span>Profile</button>
+  </nav>
+</div>
+<div id="toast" role="status"></div>
+<script type="module" src="script.js"></script>
+<script>if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body></html>
