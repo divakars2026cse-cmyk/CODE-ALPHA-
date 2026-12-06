@@ -1,6 +1,10 @@
-
-const DEMO_LRC = `
-[00:00.00]♪ Intro ♪
+import { firebaseConfig } from './firebase-config.js';
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=s=>isFinite(s)&&s>=0?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'0:00';
+const LRC=`[00:00.00]♪ Intro ♪
 [00:08.00]Press play and let the music start
 [00:16.00]Every beat is a brand new page
 [00:24.00]Close your eyes and feel the sound
@@ -8,522 +12,178 @@ const DEMO_LRC = `
 [00:40.00]Hands up high, we're moving now
 [00:48.00]Nothing in the world can slow us down
 [00:56.00]♪ Instrumental ♪`;
+const U='https://www.soundhelix.com/examples/mp3/SoundHelix-Song-';
+let songs=[
+ {id:1,t:'Midnight Telemetry',a:'T. Schürger',m:'focus',h:265,l:LRC,src:U+'1.mp3'},
+ {id:2,t:'Velocity Pulse',a:'T. Schürger',m:'workout',h:18,l:LRC,src:U+'2.mp3'},
+ {id:3,t:'Indigo Drift',a:'T. Schürger',m:'chill',h:200,l:'',src:U+'3.mp3'},
+ {id:4,t:'Deep Work Horizon',a:'T. Schürger',m:'focus',h:320,l:'',src:U+'4.mp3'},
+ {id:5,t:'Cadence Runner',a:'T. Schürger',m:'workout',h:40,l:'',src:U+'5.mp3'}];
+const MOODS=['all','focus','workout','chill'],SPEEDS=[.75,1,1.25,1.5],SLEEPS=[0,15,30,60];
+const A=new Audio();
+let user=ld('wv-user',null),liked=ld('wv-liked',[1]),cur=songs[0],mood='all',query='',shuf=false,loop='off',si=1,sli=0,lines=[],act=-1,stimer=null;
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.i);toast.i=setTimeout(()=>t.classList.remove('show'),2200)};
+const fill=i=>i.style.setProperty('--f',(i.value-i.min)/(i.max-i.min)*100+'%');
 
-const songs = [
-  { id: 1, title: "Midnight Telemetry", artist: "T. Schürger", mood: "focus", durationHint: "4:12", lyrics: DEMO_LRC, src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" },
-  { id: 2, title: "Velocity Pulse", artist: "T. Schürger", mood: "workout", durationHint: "3:48", lyrics: DEMO_LRC, src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3" },
-  { id: 3, title: "Indigo Drift", artist: "T. Schürger", mood: "chill", durationHint: "5:04", lyrics: "", src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3" },
-  { id: 4, title: "Deep Work Horizon", artist: "T. Schürger", mood: "focus", durationHint: "4:35", lyrics: "", src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3" },
-  { id: 5, title: "Cadence Runner", artist: "T. Schürger", mood: "workout", durationHint: "3:56", lyrics: "", src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3" }
-];
+/* ---------- auth (demo: stored on this device only) ---------- */
+const G='https://www.gstatic.com/firebasejs/10.12.2/';let fb=null;
+if(firebaseConfig.apiKey!=='YOUR_API_KEY'){try{const[a,au,fs]=await Promise.all([import(G+'firebase-app.js'),import(G+'firebase-auth.js'),import(G+'firebase-firestore.js')]);const app=a.initializeApp(firebaseConfig);fb={au,fs,auth:au.getAuth(app),db:fs.getFirestore(app)}}catch{}}
+const EM={'auth/email-already-in-use':'That email already has an account. Sign in instead.','auth/invalid-credential':'Email or password is incorrect.','auth/wrong-password':'Email or password is incorrect.','auth/user-not-found':'No account found for that email.','auth/weak-password':'Password must be at least 6 characters.','auth/network-request-failed':'No connection. Check your internet and try again.','auth/too-many-requests':'Too many attempts. Wait a minute and try again.'};
+let signup=false;
+const hash=async s=>{try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch{return btoa(s)}};
+function authMode(on){signup=on;$('#nameWrap').hidden=!on;$('#authTitle').textContent=on?'Create your account':'Welcome back';
+ $('#authSub').textContent=on?'Save your likes and profile on this device.':'Sign in to pick up where you left off.';
+ $('#authBtn').textContent=on?'Create account':'Sign in';$('#authSwitchText').textContent=on?'Already have an account?':'New to Wavely?';
+ $('#authSwitch').textContent=on?'Sign in':'Create an account';$('#authErr').textContent=''}
+$('#authSwitch').onclick=()=>authMode(!signup);
+$('#authForm').onsubmit=async e=>{e.preventDefault();
+ const f=$('#authForm'),email=$('#aEmail').value.trim().toLowerCase(),pass=$('#aPass').value,name=$('#aName').value.trim();
+ const err=m=>{$('#authErr').textContent=m;sfx('err');f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake')};
+ if(!/^\S+@\S+\.\S+$/.test(email))return err('Enter a valid email address.');
+ if(pass.length<6)return err('Password must be at least 6 characters.');
+ $('#authBtn').disabled=true;
+ try{
+  if(fb){
+   if(signup){const c=await fb.au.createUserWithEmailAndPassword(fb.auth,email,pass);
+    await fb.au.updateProfile(c.user,{displayName:name||email.split('@')[0]});fb.au.sendEmailVerification(c.user).catch(()=>{});toast('Check your email to verify your account')}
+   else await fb.au.signInWithEmailAndPassword(fb.auth,email,pass)}
+  else{const users=ld('wv-users',{}),h=await hash(pass);
+   if(signup){if(users[email])throw{code:'auth/email-already-in-use'};users[email]={name:name||email.split('@')[0],h};sv('wv-users',users)}
+   else if(!users[email]||users[email].h!==h)throw{code:'auth/invalid-credential'};
+   user={name:users[email].name,email};sv('wv-user',user);enter()}
+ }catch(x){err(EM[x.code]||'Something went wrong. Try again.')}
+ $('#authBtn').disabled=false};
+$('#guestBtn').onclick=()=>{user={name:'Guest',email:''};sv('wv-user',user);enter()};
+$('#forgot').onclick=async()=>{const email=$('#aEmail').value.trim();
+ if(!email)return $('#authErr').textContent='Enter your email above, then tap Forgot password.';
+ if(!fb)return toast('Password reset needs Firebase. See BUILD_APK.md');
+ try{await fb.au.sendPasswordResetEmail(fb.auth,email)}catch{}toast('If that email has an account, a reset link is on its way')};
+$('#googleBtn').onclick=async()=>{if(!fb)return toast('Add your Firebase config to turn this on');
+ try{await fb.au.signInWithPopup(fb.auth,new fb.au.GoogleAuthProvider())}catch{toast('Google sign-in was cancelled')}};
+if(window.Capacitor)$('#googleBtn').hidden=true;
+function leave(){A.pause();user=null;localStorage.removeItem('wv-user');$('#app').hidden=true;$('#auth').hidden=false;$('#aPass').value='';closeNp()}
+$('#signOut').onclick=()=>{if(fb&&fb.auth.currentUser)fb.au.signOut(fb.auth);leave()};
+function enter(){$('#auth').hidden=true;$('#app').hidden=false;const h=new Date().getHours();
+ $('#greet').textContent=(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+', '+user.name.split(' ')[0];
+ $('#avatar').textContent=user.name.split(' ').map(p=>p[0]).join('').slice(0,2).toUpperCase();
+ $('#pName').textContent=user.name;$('#pEmail').textContent=user.email||'Guest session';
+ sfx('ok');toast('Signed in as '+user.name);xpUi();render()}
+async function cloudSave(){if(!fb||!user?.uid)return;try{await fb.fs.setDoc(fb.fs.doc(fb.db,'users',user.uid),{liked,xp},{merge:true})}catch{}}
+async function cloudLoad(){if(!fb||!user?.uid)return;try{const d=await fb.fs.getDoc(fb.fs.doc(fb.db,'users',user.uid));
+ if(d.exists()){liked=d.data().liked??liked;xp=Math.max(xp,d.data().xp??0)}}catch{}}
 
-const MOODS = ["all", "liked", "focus", "workout", "chill"];
-const SPEEDS = [0.75, 1, 1.25, 1.5];
+/* ---------- navigation ---------- */
+function page(p){$$('.pg').forEach(n=>n.hidden=n.id!=='pg-'+p);$$('[data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));$('main').scrollTo({top:0})}
+$$('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page));
+const openNp=()=>$('#np').classList.add('open'),closeNp=()=>$('#np').classList.remove('open');
+$('#mini').onclick=e=>{if(e.target.closest('#miniPlay'))toggle();else openNp()};
+$('#npClose').onclick=closeNp;
+addEventListener('popstate',closeNp);
 
-const $ = id => document.getElementById(id);
-const audio = new Audio();
-const el = {
-  title: $("title"), artist: $("artist"), vinyl: $("vinyl"), eqBars: $("eqBars"),
-  playerStateLabel: $("playerStateLabel"), playerMoodBadge: $("playerMoodBadge"),
-  likeCurrentBtn: $("likeCurrentBtn"),
-  play: $("play"), playIcon: $("playIcon"), prev: $("prev"), next: $("next"),
-  shuffleBtn: $("shuffleBtn"), loop: $("loop"), loopIcon: $("loopIcon"),
-  progress: $("progress"), volume: $("volume"), muteBtn: $("muteBtn"), volumeIcon: $("volumeIcon"),
-  speedBtn: $("speedBtn"), current: $("current"), duration: $("duration"),
-  autoplay: $("autoplay"), mic: $("mic"), sleep: $("sleep"), sleepLabel: $("sleepLabel"),
-  suggest: $("suggest"), chips: $("chips"), searchInput: $("searchInput"),
-  homeList: $("homeList"), queueList: $("queueList"), queueCount: $("queueCount"),
-  plBody: $("plBody"), lyrics: $("lyrics"), lyrTitle: $("lyrTitle"), editLyrics: $("editLyrics"),
-  localFileInput: $("localFileInput"), addLocalBtn: $("addLocalBtn"), shortcutsBtn: $("shortcutsBtn"),
-  artistTrackList: $("artistTrackList"), followBtn: $("followBtn"), artistPlayAll: $("artistPlayAll"),
-  profileBtn: $("profileBtn"), editProfileBtn: $("editProfileBtn"),
-  profileName: $("profileName"), profileBio: $("profileBio"), profileAvatar: $("profileAvatar"), navAvatar: $("navAvatar"),
-  statLiked: $("statLiked"), statPlaylists: $("statPlaylists"),
-  toast: $("toast")
-};
+/* ---------- library ---------- */
+const row=s=>`<li class="row${s.id===cur.id?' on':''}" data-id="${s.id}"><i class="dot" style="--h:${s.h}"></i><div><b>${esc(s.t)}</b><span>${esc(s.a)} · ${s.m}</span></div><button class="lk${liked.includes(s.id)?' y':''}" data-lk="${s.id}" aria-label="Like ${esc(s.t)}"><span class="material-symbols-outlined">favorite</span></button></li>`;
+function render(){
+ $('#chips').innerHTML=MOODS.map(m=>`<button class="chip${m===mood?' on':''}" data-m="${m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('');
+ const q=query.toLowerCase(),f=songs.filter(s=>(mood==='all'||s.m===mood)&&(!q||(s.t+s.a).toLowerCase().includes(q)));
+ $('#homeList').innerHTML=f.map(row).join('')||'<li class="empty">No tracks match. Try a different search or mood.</li>';
+ const l=songs.filter(s=>liked.includes(s.id));
+ $('#likedList').innerHTML=l.map(row).join('')||'<li class="empty">Nothing liked yet. Tap the heart on any track to save it here.</li>';
+ $('#sLiked').textContent=l.length;$('#sTracks').textContent=songs.length;
+ const y=liked.includes(cur.id);$('#like').classList.toggle('y',y)}
+$('#chips').onclick=e=>{const b=e.target.closest('[data-m]');if(b){mood=b.dataset.m;render()}};
+$('#q').oninput=e=>{query=e.target.value;render()};
+function listClick(e){const k=e.target.closest('[data-lk]');if(k){toggleLike(+k.dataset.lk);return}
+ const r=e.target.closest('.row');if(r){const s=songs.find(x=>x.id==r.dataset.id);cur.id===s.id&&!A.paused?openNp():(load(s),A.play().catch(()=>{}),matchMedia('(max-width:900px)').matches&&openNp())}}
+$('#homeList').onclick=$('#likedList').onclick=listClick;
+function toggleLike(id){liked=liked.includes(id)?liked.filter(x=>x!==id):[...liked,id];sv('wv-liked',liked);cloudSave();if(liked.includes(id)){sfx('like');addXp(5)}toast(liked.includes(id)?'Saved to Liked':'Removed from Liked');render()}
+$('#like').onclick=()=>toggleLike(cur.id);
 
-const pages = { player: $("pagePlayer"), artist: $("pageArtist"), profile: $("pageProfile") };
-const views = { home: $("viewHome"), queue: $("viewQueue"), playlists: $("viewPlaylists"), lyrics: $("viewLyrics") };
-const tabs = document.querySelectorAll(".tab-btn");
-const dlg = $("dlg");
+/* ---------- playback ---------- */
+function load(s){cur=s;A.src=s.src;A.playbackRate=SPEEDS[si];
+ $('#title').textContent=$('#miniT').textContent=s.t;$('#artist').textContent=$('#miniA').textContent=s.a;
+ document.querySelectorAll('.vinyl,#miniDot').forEach(n=>n.style.setProperty('--h',s.h));
+ $('#seek').value=0;fill($('#seek'));$('#cur').textContent='0:00';$('#dur').textContent='0:00';
+ lines=parse(s.l);act=-1;$('#lyrics').innerHTML=lines.length?lines.map(l=>`<p>${esc(l.x)}</p>`).join(''):'<p>No lyrics for this track yet.</p>';
+ if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:s.t,artist:s.a});render()}
+function parse(t){return t.split('\n').map(l=>l.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/)).filter(Boolean).map(m=>({t:+m[1]*60+parseFloat(m[2]),x:m[3]}))}
+const toggle=()=>A.paused?A.play().catch(()=>toast('Could not play. Check your connection.')):A.pause();
+function step(d){sfx('next');const i=songs.indexOf(cur);let n;
+ if(shuf&&songs.length>1){do{n=songs[Math.random()*songs.length|0]}while(n===cur)}else n=songs[(i+d+songs.length)%songs.length];
+ load(n);A.play().catch(()=>{})}
+$('#play').onclick=toggle;$('#next').onclick=()=>step(1);
+$('#prev').onclick=()=>A.currentTime>3?A.currentTime=0:step(-1);
+$('#shuf').onclick=e=>{shuf=!shuf;e.currentTarget.setAttribute('aria-pressed',shuf);toast(shuf?'Shuffle on':'Shuffle off')};
+$('#loop').onclick=e=>{loop={off:'one',one:'all',all:'off'}[loop];A.loop=loop==='one';
+ $('#loopIc').textContent=loop==='one'?'repeat_one':'repeat';e.currentTarget.setAttribute('aria-pressed',loop!=='off');toast({off:'Loop off',one:'Repeating this track',all:'Repeating all tracks'}[loop])};
+$('#speed').onclick=e=>{si=(si+1)%SPEEDS.length;A.playbackRate=SPEEDS[si];e.currentTarget.textContent=SPEEDS[si]+'x'};
+$('#vol').oninput=e=>{A.volume=e.target.value;fill(e.target)};
+$('#seek').oninput=e=>{if(A.duration)A.currentTime=e.target.value/100*A.duration;fill(e.target)};
+$('#sleep').onclick=()=>{clearInterval(stimer);sli=(sli+1)%SLEEPS.length;const m=SLEEPS[sli];
+ if(!m){$('#sleepTx').textContent='Off';return toast('Sleep timer off')}
+ let left=m*60;$('#sleepTx').textContent=fmt(left);toast(`Pausing in ${m} min`);
+ stimer=setInterval(()=>{left--;$('#sleepTx').textContent=fmt(left);if(left<=0){clearInterval(stimer);A.pause();sli=0;$('#sleepTx').textContent='Off';toast('Sleep timer finished')}},1000)};
+A.addEventListener('play',()=>{sfx('play');$('#playIc').textContent=$('#miniIc').textContent='pause';$('#vinyl').classList.add('on');$('#mini').classList.add('playing')});
+A.addEventListener('pause',()=>{$('#playIc').textContent=$('#miniIc').textContent='play_arrow';$('#vinyl').classList.remove('on');$('#mini').classList.remove('playing')});
+A.addEventListener('loadedmetadata',()=>$('#dur').textContent=fmt(A.duration));
+A.addEventListener('ended',()=>{addXp(20);if(loop==='all'||shuf||songs.indexOf(cur)<songs.length-1)step(1)});
+A.addEventListener('error',()=>toast('This track failed to load.'));
+A.addEventListener('timeupdate',()=>{if(!A.duration)return;const p=A.currentTime/A.duration*100;
+ $('#seek').value=p;fill($('#seek'));$('#cur').textContent=fmt(A.currentTime);$('#miniBar').parentElement.style.setProperty('--p',p+'%');
+ let i=-1;lines.forEach((l,k)=>{if(A.currentTime>=l.t)i=k});
+ if(i!==act){act=i;const ps=$$('#lyrics p');ps.forEach((n,k)=>n.classList.toggle('on',k===i));
+  if(ps[i])$('#lyrics').scrollTop=ps[i].offsetTop-$('#lyrics').clientHeight/2+ps[i].clientHeight/2}});
+if('mediaSession'in navigator){const ms=navigator.mediaSession;ms.setActionHandler('play',toggle);ms.setActionHandler('pause',toggle);ms.setActionHandler('nexttrack',()=>step(1));ms.setActionHandler('previoustrack',()=>step(-1))}
 
-const byId = id => songs.find(s => s.id === id);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const format = s => isFinite(s) && s >= 0 ? Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0") : "0:00";
-const load = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
-const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+/* ---------- local files ---------- */
+$('#addLocal').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{const fs=[...e.target.files];if(!fs.length)return;
+ fs.forEach(f=>songs.unshift({id:Date.now()+Math.random(),t:f.name.replace(/\.[^.]+$/,''),a:'Local file',m:'focus',h:Math.random()*360|0,l:'',src:URL.createObjectURL(f)}));
+ load(songs[0]);A.play().catch(()=>{});toast(`Added ${fs.length} track${fs.length>1?'s':''}`)};
 
-function fillBar(input) {
-  const pct = ((input.value - input.min) / (input.max - input.min)) * 100;
-  input.style.setProperty("--fill", pct + "%");
-}
+/* ---------- keyboard (desktop) ---------- */
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.closest('button'))return;
+ if(e.code==='Space'){e.preventDefault();toggle()}
+ else if(e.code==='ArrowRight')A.currentTime+=5;else if(e.code==='ArrowLeft')A.currentTime-=5;
+ else if(e.key==='n')step(1);else if(e.key==='p')step(-1)});
 
-function toast(msg) {
-  el.toast.textContent = msg;
-  el.toast.classList.add("show");
-  clearTimeout(toast.id);
-  toast.id = setTimeout(() => el.toast.classList.remove("show"), 2400);
-}
+/* ---------- sound effects (synthesized, no files) ---------- */
+let ac,mute=ld('wv-mute',false);
+const TONES={tap:[[660,.04]],like:[[880,.07],[1320,.12]],ok:[[523,.08],[784,.08],[1046,.16]],err:[[180,.2]],level:[[523,.1],[659,.1],[784,.1],[1046,.35]],play:[[440,.05],[660,.09]],next:[[760,.05],[560,.07]]};
+function sfx(k){if(mute)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();let t=ac.currentTime;
+ for(const[f,d]of TONES[k]){const o=ac.createOscillator(),g=ac.createGain();o.type=k==='err'?'sawtooth':'triangle';o.frequency.value=f;
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.12,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d+.02);t+=d*.9}}catch{}}
+const sndUi=()=>{$('#sndTx').textContent=mute?'Sound effects off':'Sound effects on';$('#sndBtn').querySelector('.material-symbols-outlined').textContent=mute?'volume_off':'volume_up'};
+$('#sndBtn').onclick=()=>{mute=!mute;sv('wv-mute',mute);sndUi();sfx('tap')};sndUi();
+document.addEventListener('click',e=>{if(e.target.closest('.chip,.tabbar button,.side nav button,.btn')){sfx('tap');navigator.vibrate?.(8)}},true);
 
-let playlists = load("wavely-playlists", [{ id: 1, name: "Internship Focus", songIds: [1, 4] }]);
-let likedIds = load("wavely-liked", [1]);
-let userLyrics = load("wavely-lyrics", {});
-let userProfile = load("wavely-profile", { name: "Maya Lin", bio: "Software engineering intern building focus playlists, synced LRC lyrics, and late-night ambient sessions." });
-let loop = load("wavely-loop", "off");
-let shuffle = false;
-let speedIdx = 1;
-let mood = "all";
-let searchQuery = "";
-let openPl = null;
-let current = songs[0].id;
-let queue = songs.map(s => s.id);
-let autoplay = true;
-let lines = [], synced = false, activeLine = -1;
-const durations = {};
+/* ---------- XP and levels ---------- */
+let xp=ld('wv-xp',0);const lv=()=>Math.floor(xp/100)+1;
+function xpUi(){$('#lvl').textContent='Level '+lv();$('#xpBar').style.width=xp%100+'%';$('#xpTx').textContent=xp%100+' / 100 XP'}
+function addXp(n){const b=lv();xp+=n;sv('wv-xp',xp);xpUi();cloudSave();if(lv()>b)levelUp()}
+function levelUp(){sfx('level');burst(innerWidth/2,innerHeight/2);navigator.vibrate?.([40,40,80]);
+ const d=document.createElement('div');d.className='lvlup';d.innerHTML=`<small>Level up</small><b>${lv()}</b>`;document.body.append(d);setTimeout(()=>d.remove(),2600)}
 
-// ================= APP PAGE NAVIGATION =================
-function showPage(pageName) {
-  Object.entries(pages).forEach(([name, node]) => { node.hidden = name !== pageName; });
-  document.querySelectorAll("[data-page]").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.page === pageName);
-  });
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-document.querySelectorAll("[data-page]").forEach(btn => {
-  btn.onclick = () => showPage(btn.dataset.page);
-});
-el.artist.onclick = () => showPage("artist");
-el.profileBtn.onclick = () => showPage("profile");
-document.querySelectorAll(".open-player-btn").forEach(b => { b.onclick = () => showPage("player"); });
+/* ---------- 3D tilt + particle background ---------- */
+const tl=$('#tilt'),stage=$('#stage');
+const tiltTo=(x,y)=>{tl.style.setProperty('--ry',x*24+'deg');tl.style.setProperty('--rx',-y*24+'deg')};
+stage.addEventListener('pointermove',e=>{const r=stage.getBoundingClientRect();tiltTo((e.clientX-r.left)/r.width-.5,(e.clientY-r.top)/r.height-.5)});
+stage.addEventListener('pointerleave',()=>tiltTo(0,0));
+addEventListener('deviceorientation',e=>{if(e.gamma==null)return;tiltTo(Math.max(-1,Math.min(1,e.gamma/40)),Math.max(-1,Math.min(1,(e.beta-45)/40)))});
+const cv=$('#fx'),cx=cv.getContext('2d');let W,H,mx=0,my=0;const P=[],B=[];
+const rs=()=>{W=cv.width=innerWidth;H=cv.height=innerHeight};rs();addEventListener('resize',rs);
+for(let i=0;i<46;i++)P.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,z:Math.random()*.8+.2});
+addEventListener('pointermove',e=>{mx=e.clientX/W-.5;my=e.clientY/H-.5});
+function burst(x,y){for(let i=0;i<70;i++){const a=Math.random()*6.28,v=3+Math.random()*7;B.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-4,h:Math.random()*360,l:1})}}
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches)(function loop(t){
+ cx.clearRect(0,0,W,H);const on=!A.paused,beat=on?1+.5*Math.sin(t/230):1,h=cur.h;
+ for(const p of P){p.y-=p.z*(on?.7:.2);if(p.y<-10){p.y=H+10;p.x=Math.random()*W}
+  cx.fillStyle=`hsl(${h} 80% 70%/${.15+p.z*.3})`;cx.beginPath();cx.arc(p.x+mx*p.z*50,p.y+my*p.z*50,p.z*4*beat,0,6.3);cx.fill()}
+ for(let i=B.length-1;i>=0;i--){const c=B[i];c.x+=c.vx;c.y+=c.vy;c.vy+=.25;c.l-=.012;if(c.l<=0){B.splice(i,1);continue}
+  cx.fillStyle=`hsl(${c.h} 90% 60%/${c.l})`;cx.fillRect(c.x,c.y,7,7)}
+ requestAnimationFrame(loop)})(0);
 
-// ================= LIKES & PROFILE =================
-function updateLikeButton() {
-  const liked = likedIds.includes(current);
-  el.likeCurrentBtn.setAttribute("aria-pressed", liked);
-  el.likeCurrentBtn.classList.toggle("liked", liked);
-  el.likeCurrentBtn.querySelector(".material-symbols-outlined").style.fontVariationSettings = liked ? "'FILL' 1" : "'FILL' 0";
-}
-
-function toggleLike(id) {
-  if (likedIds.includes(id)) {
-    likedIds = likedIds.filter(x => x !== id);
-    toast("Removed from Liked");
-  } else {
-    likedIds.push(id);
-    toast("Saved to Liked");
-  }
-  save("wavely-liked", likedIds);
-  updateLikeButton();
-  render();
-}
-
-function renderProfile() {
-  el.profileName.textContent = userProfile.name;
-  el.profileBio.textContent = userProfile.bio;
-  const initials = userProfile.name.split(" ").map(p => p[0]).join("").slice(0, 2).toUpperCase();
-  el.profileAvatar.textContent = initials;
-  el.navAvatar.textContent = initials;
-  el.statLiked.textContent = likedIds.length;
-  el.statPlaylists.textContent = playlists.length;
-}
-
-el.editProfileBtn.onclick = () => {
-  dlg.innerHTML = `
-    <div class="dlg-box">
-      <h3>Edit profile</h3>
-      <input id="profName" value="${esc(userProfile.name)}" placeholder="Display name">
-      <textarea id="profBio" rows="3" placeholder="Short bio">${esc(userProfile.bio)}</textarea>
-      <div class="section-head">
-        <button type="button" id="profClose" class="pill">Cancel</button>
-        <button type="button" id="profSave" class="btn-primary-sm">Save changes</button>
-      </div>
-    </div>
-  `;
-  $("profClose").onclick = () => dlg.close();
-  $("profSave").onclick = () => {
-    userProfile.name = $("profName").value.trim() || userProfile.name;
-    userProfile.bio = $("profBio").value.trim() || userProfile.bio;
-    save("wavely-profile", userProfile);
-    renderProfile();
-    dlg.close();
-    toast("Profile updated");
-  };
-  dlg.showModal();
-};
-
-// ================= PLAYBACK =================
-function loadSong(id) {
-  current = id;
-  const s = byId(id);
-  if (!s) return;
-  audio.src = s.src;
-  audio.playbackRate = SPEEDS[speedIdx];
-  el.title.textContent = s.title;
-  el.artist.textContent = s.artist;
-  el.lyrTitle.textContent = s.title;
-  el.playerMoodBadge.textContent = s.mood[0].toUpperCase() + s.mood.slice(1);
-  el.progress.value = 0;
-  fillBar(el.progress);
-  el.current.textContent = "0:00";
-  el.duration.textContent = durations[id] || s.durationHint || "0:00";
-  updateLikeButton();
-  loadLyrics();
-  render();
-}
-
-const play = () => audio.play().catch(() => {});
-const pause = () => audio.pause();
-function playFrom(id, ids) { queue = [...ids]; loadSong(id); play(); }
-
-function step(dir) {
-  if (!queue.length) return;
-  if (shuffle && dir > 0 && queue.length > 1) {
-    const others = queue.filter(id => id !== current);
-    loadSong(others[Math.floor(Math.random() * others.length)]);
-    play();
-    return;
-  }
-  const p = queue.indexOf(current);
-  loadSong(queue[(p === -1 ? 0 : p + dir + queue.length) % queue.length]);
-  play();
-}
-const next = () => step(1);
-function prev() {
-  if (audio.currentTime > 3) { audio.currentTime = 0; return; }
-  step(-1);
-}
-
-function applyLoop() {
-  audio.loop = loop === "one";
-  el.loopIcon.textContent = loop === "one" ? "repeat_one" : "repeat";
-  const active = loop !== "off";
-  el.loop.setAttribute("aria-pressed", active);
-  el.loop.classList.toggle("active", active);
-  save("wavely-loop", loop);
-}
-function cycleLoop() {
-  loop = { off: "one", one: "all", all: "off" }[loop];
-  applyLoop();
-  toast({ off: "Loop off", one: "Repeating current track", all: "Repeating queue" }[loop]);
-}
-
-function showView(v) {
-  Object.entries(views).forEach(([name, node]) => { node.hidden = name !== v; });
-  tabs.forEach(t => t.classList.toggle("active", t.dataset.view === v));
-}
-tabs.forEach(t => { t.onclick = () => showView(t.dataset.view); });
-
-function songRow(id, ids, pl, isQueue) {
-  const s = byId(id);
-  if (!s) return document.createElement("li");
-  const active = id === current;
-  const liked = likedIds.includes(id);
-  const li = document.createElement("li");
-  li.className = "track-row" + (active ? " active" : "");
-  li.innerHTML = `
-    <div class="track-left">
-      <button type="button" class="play-circle" aria-label="Play ${esc(s.title)}">
-        <span class="material-symbols-outlined" aria-hidden="true">${active ? "equalizer" : "play_arrow"}</span>
-      </button>
-      <div class="track-meta">
-        <button type="button" class="track-title">${esc(s.title)}</button>
-        <span class="track-artist">${esc(s.artist)}</span>
-      </div>
-    </div>
-    <div class="track-actions">
-      <span class="tag">${esc(s.mood)}</span>
-      <span class="dur">${durations[id] || s.durationHint || "--:--"}</span>
-      <button type="button" class="icon-circle-sm ${liked ? "liked" : ""}" aria-label="Favorite ${esc(s.title)}">
-        <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' ${liked ? 1 : 0};" aria-hidden="true">favorite</span>
-      </button>
-      ${isQueue ? "" : `<button type="button" class="icon-circle-sm queue-btn" title="Add to queue" aria-label="Add to queue"><span class="material-symbols-outlined" aria-hidden="true">playlist_add</span></button>`}
-      <button type="button" class="icon-circle-sm action-btn" title="${pl || isQueue ? "Remove" : "Add to playlist"}" aria-label="${pl || isQueue ? "Remove" : "Add to playlist"}">
-        <span class="material-symbols-outlined" aria-hidden="true">${pl || isQueue ? "close" : "add"}</span>
-      </button>
-    </div>
-  `;
-  li.querySelector(".play-circle").onclick = () => playFrom(id, ids);
-  li.querySelector(".track-title").onclick = () => playFrom(id, ids);
-  li.querySelector(".icon-circle-sm").onclick = () => toggleLike(id);
-  const qBtn = li.querySelector(".queue-btn");
-  if (qBtn) {
-    qBtn.onclick = () => {
-      if (!queue.includes(id)) queue.push(id);
-      renderQueue();
-      toast(`Added "${s.title}" to queue`);
-    };
-  }
-  li.querySelector(".action-btn").onclick = () => {
-    if (pl) removeFromPlaylist(pl, id);
-    else if (isQueue) { queue = queue.filter(x => x !== id); renderQueue(); toast("Removed from queue"); }
-    else openAddDialog(id);
-  };
-  return li;
-}
-
-function homeIds() {
-  const q = searchQuery.trim().toLowerCase();
-  return songs.filter(s => {
-    const moodMatch = mood === "all" || (mood === "liked" ? likedIds.includes(s.id) : s.mood === mood);
-    const textMatch = !q || s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q);
-    return moodMatch && textMatch;
-  }).map(s => s.id);
-}
-
-function renderHome() {
-  el.chips.innerHTML = "";
-  MOODS.forEach(m => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "chip" + (m === mood ? " active" : "");
-    b.textContent = m[0].toUpperCase() + m.slice(1);
-    b.onclick = () => { mood = m; renderHome(); };
-    el.chips.appendChild(b);
-  });
-  el.homeList.innerHTML = "";
-  const ids = homeIds();
-  if (!ids.length) { el.homeList.innerHTML = `<li class="empty-state">No tracks match your filter.</li>`; return; }
-  ids.forEach(id => el.homeList.appendChild(songRow(id, ids, null, false)));
-}
-
-function renderArtist() {
-  el.artistTrackList.innerHTML = "";
-  const ids = songs.map(s => s.id);
-  ids.forEach(id => el.artistTrackList.appendChild(songRow(id, ids, null, false)));
-}
-el.artistPlayAll.onclick = () => { playFrom(songs[0].id, songs.map(s => s.id)); showPage("player"); };
-el.followBtn.onclick = () => {
-  const on = el.followBtn.getAttribute("aria-pressed") === "true";
-  el.followBtn.setAttribute("aria-pressed", !on);
-  el.followBtn.classList.toggle("active", !on);
-  el.followBtn.textContent = on ? "Follow" : "Following";
-  toast(on ? "Unfollowed T. Schürger" : "Following T. Schürger");
-};
-
-function renderQueue() {
-  el.queueCount.textContent = `${queue.length} tracks`;
-  el.queueList.innerHTML = "";
-  if (!queue.length) { el.queueList.innerHTML = `<li class="empty-state">Queue is empty.</li>`; return; }
-  queue.forEach(id => el.queueList.appendChild(songRow(id, queue, null, true)));
-}
-
-function showSuggestion() {
-  const h = new Date().getHours();
-  let greeting = "Good evening", pick = "chill";
-  if (h >= 5 && h < 12) { greeting = "Good morning"; pick = "focus"; }
-  else if (h >= 12 && h < 18) { greeting = "Good afternoon"; pick = "workout"; }
-  el.suggest.innerHTML = `<span>${greeting}. Try a <strong>${pick}</strong> session.</span><button type="button" class="btn-primary-sm">Play ${pick}</button>`;
-  el.suggest.querySelector("button").onclick = () => { mood = pick; const ids = homeIds(); if (ids.length) playFrom(ids[0], ids); renderHome(); };
-}
-
-function createPlaylist(name) {
-  name = name.trim();
-  if (!name) { toast("Type a playlist name first"); return null; }
-  const pl = { id: Date.now(), name, songIds: [] };
-  playlists.push(pl);
-  save("wavely-playlists", playlists);
-  return pl;
-}
-function addToPlaylist(pl, songId) {
-  if (pl.songIds.includes(songId)) { toast("Already in " + pl.name); return; }
-  pl.songIds.push(songId);
-  save("wavely-playlists", playlists);
-  toast("Added to " + pl.name);
-  render();
-}
-function removeFromPlaylist(pl, songId) {
-  pl.songIds = pl.songIds.filter(x => x !== songId);
-  save("wavely-playlists", playlists);
-  render();
-}
-function deletePlaylist(pl) {
-  playlists = playlists.filter(p => p.id !== pl.id);
-  save("wavely-playlists", playlists);
-  openPl = null;
-  render();
-  toast(`Deleted "${pl.name}"`);
-}
-
-function renderPlaylists() {
-  const body = el.plBody;
-  const pl = playlists.find(p => p.id === openPl);
-  if (pl) {
-    body.innerHTML = `
-      <div class="section-head border-bottom">
-        <button type="button" id="plBack" class="pill">← Back</button>
-        <h2>${esc(pl.name)}</h2>
-        <div class="utility-group">
-          <button type="button" id="plPlay" class="btn-primary-sm">Play all</button>
-          <button type="button" id="plDel" class="icon-circle-sm" aria-label="Delete playlist"><span class="material-symbols-outlined">delete</span></button>
-        </div>
-      </div>
-      <ul id="plSongs" class="track-list"></ul>
-    `;
-    $("plBack").onclick = () => { openPl = null; renderPlaylists(); };
-    $("plPlay").onclick = () => pl.songIds.length ? playFrom(pl.songIds[0], pl.songIds) : toast("This playlist is empty");
-    $("plDel").onclick = () => deletePlaylist(pl);
-    const ul = $("plSongs");
-    if (!pl.songIds.length) ul.innerHTML = `<li class="empty-state">Empty playlist. Add songs from Discover using +.</li>`;
-    else pl.songIds.forEach(id => ul.appendChild(songRow(id, pl.songIds, pl, false)));
-    return;
-  }
-  body.innerHTML = `<div class="pl-form"><input id="plName" placeholder="New playlist name..." maxlength="30"><button type="button" id="plCreate" class="btn-primary-sm">Create</button></div><div id="plList" class="pl-body"></div>`;
-  const create = () => { const made = createPlaylist($("plName").value); if (made) { openPl = made.id; toast("Playlist created"); render(); } };
-  $("plCreate").onclick = create;
-  $("plName").onkeydown = e => { if (e.key === "Enter") create(); };
-  const list = $("plList");
-  playlists.forEach(p => {
-    const card = document.createElement("div");
-    card.className = "pl-card";
-    card.innerHTML = `<button type="button" class="open-pl track-meta"><span class="track-title">${esc(p.name)}</span><span class="track-artist">${p.songIds.length} songs</span></button><button type="button" class="play-pl ctrl-primary" style="width:36px;height:36px" aria-label="Play ${esc(p.name)}"><span class="material-symbols-outlined" style="font-size:20px">play_arrow</span></button>`;
-    card.querySelector(".open-pl").onclick = () => { openPl = p.id; renderPlaylists(); };
-    card.querySelector(".play-pl").onclick = () => p.songIds.length ? playFrom(p.songIds[0], p.songIds) : toast("This playlist is empty");
-    list.appendChild(card);
-  });
-}
-
-function openAddDialog(id) {
-  const s = byId(id);
-  dlg.innerHTML = `<div class="dlg-box"><h3>Add “${esc(s.title)}” to playlist</h3><div class="dlg-list pl-body"></div><div class="pl-form"><input id="newPl" placeholder="New playlist name" maxlength="30"><button type="button" id="newPlBtn" class="btn-primary-sm">Create + add</button></div><button type="button" id="dlgClose" class="pill" style="align-self:flex-end">Close</button></div>`;
-  const list = dlg.querySelector(".dlg-list");
-  playlists.forEach(pl => {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "pl-card";
-    b.innerHTML = `<span>${esc(pl.name)}</span><span class="tag">${pl.songIds.includes(id) ? "Added" : "+ Add"}</span>`;
-    b.onclick = () => { addToPlaylist(pl, id); dlg.close(); };
-    list.appendChild(b);
-  });
-  $("newPlBtn").onclick = () => { const pl = createPlaylist($("newPl").value); if (pl) { addToPlaylist(pl, id); dlg.close(); } };
-  $("dlgClose").onclick = () => dlg.close();
-  dlg.showModal();
-}
-
-const lyricsFor = id => userLyrics[id] ?? byId(id)?.lyrics ?? "";
-function parseLyrics(text) {
-  const timed = [], plain = [];
-  text.split("\n").forEach(l => {
-    const m = l.match(/^\s*\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
-    if (m) timed.push({ time: +m[1] * 60 + parseFloat(m[2]), text: m[3] });
-    else if (l.trim()) plain.push({ time: null, text: l.trim() });
-  });
-  timed.sort((a, b) => a.time - b.time);
-  return timed.length ? { lines: timed, synced: true } : { lines: plain, synced: false };
-}
-function loadLyrics() { const r = parseLyrics(lyricsFor(current)); lines = r.lines; synced = r.synced; activeLine = -1; renderLyrics(); }
-function renderLyrics() {
-  if (!lines.length) { el.lyrics.innerHTML = `<div class="empty-state">No lyrics yet.<br><button type="button" id="addLyr" class="btn-primary-sm" style="margin-top:12px">Add lyrics</button></div>`; $("addLyr").onclick = openLyricsDialog; return; }
-  el.lyrics.innerHTML = lines.map((l, i) => `<p class="lyr-line${i === activeLine ? " active" : ""}">${esc(l.text)}</p>`).join("");
-}
-function syncLyrics() {
-  if (!synced) return;
-  let idx = -1;
-  lines.forEach((l, i) => { if (audio.currentTime >= l.time) idx = i; });
-  if (idx === activeLine) return;
-  activeLine = idx;
-  el.lyrics.querySelectorAll(".lyr-line").forEach((n, i) => n.classList.toggle("active", i === idx));
-}
-function openLyricsDialog() {
-  const s = byId(current);
-  dlg.innerHTML = `<div class="dlg-box"><h3>Lyrics: ${esc(s.title)}</h3><textarea id="lyrText" rows="8" placeholder="[00:00.00] First line"></textarea><div class="section-head"><button type="button" id="lyrStamp" class="pill">Stamp time</button><div class="utility-group"><button type="button" id="lyrCancel" class="pill">Cancel</button><button type="button" id="lyrSave" class="btn-primary-sm">Save</button></div></div></div>`;
-  const box = $("lyrText"); box.value = lyricsFor(current).trim();
-  $("lyrStamp").onclick = () => {
-    const pos = box.selectionStart; const start = pos ? box.value.lastIndexOf("\n", pos - 1) + 1 : 0; const t = audio.currentTime;
-    box.setRangeText(`[${String(Math.floor(t / 60)).padStart(2, "0")}:${(t % 60).toFixed(2).padStart(5, "0")}] `, start, start, "end"); box.focus();
-  };
-  $("lyrSave").onclick = () => { userLyrics[current] = box.value; save("wavely-lyrics", userLyrics); loadLyrics(); dlg.close(); toast("Lyrics saved"); };
-  $("lyrCancel").onclick = () => dlg.close();
-  dlg.showModal();
-}
-el.editLyrics.onclick = openLyricsDialog;
-
-el.shortcutsBtn.onclick = () => {
-  dlg.innerHTML = `<div class="dlg-box"><h3>Keyboard shortcuts</h3><div class="pl-body" style="font-size:13px"><div class="section-head"><span>Play / Pause</span><kbd class="tag">Space</kbd></div><div class="section-head"><span>Seek ±5s</span><kbd class="tag">← / →</kbd></div><div class="section-head"><span>Mute / Unmute</span><kbd class="tag">M</kbd></div><div class="section-head"><span>Toggle Shuffle</span><kbd class="tag">S</kbd></div><div class="section-head"><span>Cycle Loop</span><kbd class="tag">L</kbd></div></div><button type="button" id="scClose" class="btn-primary-sm" style="align-self:flex-end">Done</button></div>`;
-  $("scClose").onclick = () => dlg.close();
-  dlg.showModal();
-};
-
-el.addLocalBtn.onclick = () => el.localFileInput.click();
-el.localFileInput.onchange = e => {
-  const files = Array.from(e.target.files || []);
-  if (!files.length) return;
-  files.forEach(file => {
-    const id = Date.now() + Math.floor(Math.random() * 1000);
-    songs.unshift({ id, title: file.name.replace(/\.[^/.]+$/, ""), artist: "Local File", mood: "focus", durationHint: "--:--", lyrics: "", src: URL.createObjectURL(file) });
-    queue.unshift(id);
-  });
-  loadSong(songs[0].id); play();
-  toast(`Added ${files.length} local track${files.length > 1 ? "s" : ""}`);
-};
-
-let sleepTimer = null, sleepLeft = 0;
-el.sleep.onchange = () => {
-  clearInterval(sleepTimer); audio.volume = el.volume.value;
-  const mins = parseFloat(el.sleep.value);
-  if (!mins) { el.sleepLabel.textContent = ""; return; }
-  sleepLeft = Math.round(mins * 60); el.sleepLabel.textContent = format(sleepLeft);
-  sleepTimer = setInterval(() => {
-    sleepLeft--; el.sleepLabel.textContent = format(sleepLeft);
-    if (sleepLeft <= 10) audio.volume = el.volume.value * Math.max(sleepLeft, 0) / 10;
-    if (sleepLeft <= 0) { clearInterval(sleepTimer); pause(); audio.volume = el.volume.value; el.sleep.value = "0"; el.sleepLabel.textContent = ""; toast("Sleep timer finished"); }
-  }, 1000);
-};
-
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (!SR) el.mic.hidden = true;
-else {
-  const rec = new SR(); rec.lang = "en-US";
-  rec.onresult = e => {
-    const said = e.results[0][0].transcript.toLowerCase(); toast(`Heard: "${said}"`);
-    if (said.includes("pause") || said.includes("stop")) pause();
-    else if (said.includes("next")) next();
-    else if (said.includes("previous") || said.includes("back")) prev();
-    else if (said.includes("play")) play();
-  };
-  el.mic.onclick = () => { try { rec.start(); toast("Listening..."); } catch {} };
-}
-
-el.play.onclick = () => (audio.paused ? play() : pause());
-el.next.onclick = next; el.prev.onclick = prev; el.loop.onclick = cycleLoop;
-el.likeCurrentBtn.onclick = () => toggleLike(current);
-el.shuffleBtn.onclick = () => { shuffle = !shuffle; el.shuffleBtn.setAttribute("aria-pressed", shuffle); el.shuffleBtn.classList.toggle("active", shuffle); toast(shuffle ? "Shuffle on" : "Shuffle off"); };
-el.speedBtn.onclick = () => { speedIdx = (speedIdx + 1) % SPEEDS.length; audio.playbackRate = SPEEDS[speedIdx]; el.speedBtn.querySelector("span").textContent = SPEEDS[speedIdx].toFixed(2).replace(/\.00$/, ".0") + "x"; toast(`Speed ${SPEEDS[speedIdx]}x`); };
-el.muteBtn.onclick = () => { audio.muted = !audio.muted; el.volumeIcon.textContent = audio.muted || audio.volume === 0 ? "volume_off" : "volume_up"; };
-el.searchInput.oninput = e => { searchQuery = e.target.value; renderHome(); };
-
-audio.addEventListener("play", () => { el.playIcon.textContent = "pause"; el.play.setAttribute("aria-label", "Pause"); el.vinyl.classList.add("playing"); el.eqBars.classList.add("playing"); el.playerStateLabel.textContent = "Playing now"; });
-audio.addEventListener("pause", () => { el.playIcon.textContent = "play_arrow"; el.play.setAttribute("aria-label", "Play"); el.vinyl.classList.remove("playing"); el.eqBars.classList.remove("playing"); el.playerStateLabel.textContent = "Paused"; });
-audio.addEventListener("loadedmetadata", () => { el.duration.textContent = format(audio.duration); durations[current] = format(audio.duration); render(); });
-audio.addEventListener("timeupdate", () => { if (!audio.duration) return; el.progress.value = (audio.currentTime / audio.duration) * 100; fillBar(el.progress); el.current.textContent = format(audio.currentTime); syncLyrics(); });
-audio.addEventListener("ended", () => { if (!autoplay) return; const isLast = queue.indexOf(current) >= queue.length - 1; if (!isLast || loop === "all" || shuffle) next(); });
-
-el.progress.oninput = () => { if (audio.duration) audio.currentTime = (el.progress.value / 100) * audio.duration; fillBar(el.progress); };
-el.volume.oninput = () => { audio.volume = el.volume.value; audio.muted = false; el.volumeIcon.textContent = audio.volume === 0 ? "volume_off" : "volume_up"; fillBar(el.volume); };
-el.autoplay.onclick = () => { autoplay = !autoplay; el.autoplay.setAttribute("aria-pressed", autoplay); el.autoplay.classList.toggle("active", autoplay); el.autoplay.querySelector("span:last-child").textContent = autoplay ? "Autoplay on" : "Autoplay off"; };
-
-document.addEventListener("keydown", e => {
-  if (/BUTTON|INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
-  if (e.code === "Space") { e.preventDefault(); audio.paused ? play() : pause(); }
-  else if (e.code === "ArrowRight") audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 5);
-  else if (e.code === "ArrowLeft") audio.currentTime = Math.max(0, audio.currentTime - 5);
-  else if (e.key.toLowerCase() === "m") el.muteBtn.click();
-  else if (e.key.toLowerCase() === "s") el.shuffleBtn.click();
-  else if (e.key.toLowerCase() === "l") cycleLoop();
-  else if (e.key === "?") el.shortcutsBtn.click();
-});
-
-function render() {
-  renderHome();
-  renderQueue();
-  renderPlaylists();
-  renderArtist();
-  renderProfile();
-}
-
-audio.volume = el.volume.value;
-fillBar(el.volume);
-applyLoop();
-showSuggestion();
-loadSong(songs[0].id);
-showView("home");
-showPage("player");
-
+/* ---------- boot ---------- */
+A.volume=.8;fill($('#vol'));load(songs[0]);
+if(fb)fb.au.onAuthStateChanged(fb.auth,async u=>{if(u){user={name:u.displayName||u.email.split('@')[0],email:u.email,uid:u.uid};await cloudLoad();enter()}else if(!user)leave()});
+else if(user)enter();
